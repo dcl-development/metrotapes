@@ -8,6 +8,15 @@ const SANITY_DATASET = 'production'
  * refreshes in the background. Keeps YouTube API quota and function runs near zero.
  */
 export const VIDEOS_CACHE_CONTROL = 's-maxage=3600, stale-while-revalidate=86400'
+/** Short CDN cache for empty or error payloads so a miss does not hammer YouTube. */
+export const VIDEOS_SHORT_CACHE_CONTROL = 's-maxage=60, stale-while-revalidate=86400'
+
+export function videosCacheControl(result) {
+  if (result?.status === 200 && result.body?.videos?.length) {
+    return VIDEOS_CACHE_CONTROL
+  }
+  return VIDEOS_SHORT_CACHE_CONTROL
+}
 
 export function getPlaylistConfig(env = process.env) {
   return {

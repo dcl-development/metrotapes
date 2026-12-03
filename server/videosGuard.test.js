@@ -34,4 +34,75 @@ describe('allowVideosRequest', () => {
     const blocked = allowVideosRequest(req)
     assert.equal(blocked.status, 429)
   })
+
+  it('prefers x-real-ip over a spoofed first X-Forwarded-For hop', () => {
+    resetVideosGuard()
+    const limited = {
+      method: 'GET',
+      url: '/api/videos',
+      headers: {
+        'x-forwarded-for': '198.51.100.1, 203.0.113.8',
+        'x-real-ip': '203.0.113.8',
+      },
+    }
+    for (let i = 0; i < 40; i += 1) {
+      assert.equal(allowVideosRequest(limited).ok, true)
+    }
+    assert.equal(allowVideosRequest(limited).status, 429)
+
+    const otherRealIp = allowVideosRequest({
+      method: 'GET',
+      url: '/api/videos',
+      headers: {
+        'x-forwarded-for': '198.51.100.1, 203.0.113.9',
+        'x-real-ip': '203.0.113.9',
+      },
+    })
+    assert.equal(otherRealIp.ok, true)
+  })
+
+  it('prefers x-vercel-forwarded-for over a spoofed X-Forwarded-For', () => {
+    resetVideosGuard()
+    const limited = {
+      method: 'GET',
+      url: '/api/videos',
+      headers: {
+        'x-forwarded-for': '198.51.100.1',
+        'x-vercel-forwarded-for': '203.0.113.12',
+      },
+    }
+    for (let i = 0; i < 40; i += 1) {
+      assert.equal(allowVideosRequest(limited).ok, true)
+    }
+    assert.equal(allowVideosRequest(limited).status, 429)
+
+    const otherPlatformIp = allowVideosRequest({
+      method: 'GET',
+      url: '/api/videos',
+      headers: {
+        'x-forwarded-for': '198.51.100.1',
+        'x-vercel-forwarded-for': '203.0.113.13',
+      },
+    })
+    assert.equal(otherPlatformIp.ok, true)
+  })
+
+  it('uses the rightmost X-Forwarded-For hop when no platform IP is set', () => {
+    resetVideosGuard()
+    const limited = {
+      method: 'GET',
+      url: '/api/videos',
+      headers: { 'x-forwarded-for': '198.51.100.1, 203.0.113.10' },
+    }
+    const otherHop = {
+      method: 'GET',
+      url: '/api/videos',
+      headers: { 'x-forwarded-for': '198.51.100.1, 203.0.113.11' },
+    }
+    for (let i = 0; i < 40; i += 1) {
+      assert.equal(allowVideosRequest(limited).ok, true)
+    }
+    assert.equal(allowVideosRequest(limited).status, 429)
+    assert.equal(allowVideosRequest(otherHop).ok, true)
+  })
 })

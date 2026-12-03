@@ -27,13 +27,35 @@ function isSkippedTitle(title) {
   return title === 'Deleted video' || title === 'Private video'
 }
 
-function decodeXml(value) {
-  return value
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
+const XML_NAMED_ENTITIES = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+}
+
+/** Decode XML entities in one pass so `&amp;lt;` stays `&lt;`. */
+export function decodeXml(value) {
+  if (!value) return value
+  return value.replace(/&(#x[0-9a-fA-F]+|#\d+|[a-zA-Z]+);/g, (entity, name) => {
+    if (name[0] === '#') {
+      const codePoint =
+        name[1] === 'x' || name[1] === 'X'
+          ? Number.parseInt(name.slice(2), 16)
+          : Number.parseInt(name.slice(1), 10)
+      if (
+        !Number.isInteger(codePoint) ||
+        codePoint < 0 ||
+        codePoint > 0x10ffff ||
+        (codePoint >= 0xd800 && codePoint <= 0xdfff)
+      ) {
+        return entity
+      }
+      return String.fromCodePoint(codePoint)
+    }
+    return Object.hasOwn(XML_NAMED_ENTITIES, name) ? XML_NAMED_ENTITIES[name] : entity
+  })
 }
 
 /** PT1H2M3S → 1:02:03 */

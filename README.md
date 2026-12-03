@@ -70,3 +70,4 @@ The content routes send `Cache-Control: s-maxage=60, stale-while-revalidate=8640
 - `npm run build` builds the site and the studio
 - `npm run build:site` builds only the site
 - `npm run lint` runs ESLint
+- `npm test` runs the unit tests

@@ -32,7 +32,7 @@ The queries live in `server/sanityContent.js`. Photo and about projections inclu
 
 `vite.config.js` serves the same three content routes on the dev server. You do not need `vercel dev` for them. A successful content response is cached at the CDN with `s-maxage=60, stale-while-revalidate=86400`.
 
-The studio is a separate project in `studio/`. `npm run build` builds the site, then installs and builds the studio with `SANITY_STUDIO_BASEPATH=/studio`, so it ends up in `dist/studio`. `vercel.json` rewrites `/studio` to the studio's `index.html` and everything else that isn't `/api/`, `/assets/`, `robots.txt`, or `sitemap.xml` to the site's `index.html`.
+The studio is a separate project in `studio/`. `npm run build` builds the site, then installs and builds the studio with `SANITY_STUDIO_BASEPATH=/studio`, so it ends up in `dist/studio`. `vercel.json` rewrites `/studio` to the studio's `index.html`.
 
 ## The videos endpoint
 
@@ -42,7 +42,7 @@ The studio is a separate project in `studio/`. `npm run build` builds the site, 
 2. If `YOUTUBE_API_KEY` is set, it pages through the YouTube Data API `playlistItems` (up to 10 pages of 50), then batch-fetches durations. Durations that fail to load are left off.
 3. If there's no key, it reads the playlist's public RSS feed instead. That feed has titles and ids but no durations.
 4. Deleted and private videos are skipped.
-5. An empty playlist id or an empty playlist returns 200 with `empty: true`. An upstream failure returns 502. Successful non-empty responses get `s-maxage=300, stale-while-revalidate=86400`.
+5. An empty playlist id or an empty playlist returns 200 with `empty: true`. An upstream failure returns 502. Successful non-empty responses get `s-maxage=3600, stale-while-revalidate=86400`.
 
 The video page builds thumbnails from `i.ytimg.com/.../hqdefault.jpg` (`src/lib/videoCatalog.js`) and plays with the YouTube embed. `hqdefault` exists for uploads that do not have a `maxresdefault` image.
 
@@ -79,5 +79,5 @@ API keys are used only inside the `/api` functions. The public project id and da
 
 - **Without an API key the video list has no durations.** The RSS feed also carries no paging, so very long playlists are not guaranteed to show in full.
 - **Project id and dataset default to production** (`l3itmzli` / `production`) in the API, `src/lib/sanity.js`, and Studio config. Override with `SANITY_PROJECT_ID` / `SANITY_DATASET` (API), `VITE_SANITY_PROJECT_ID` / `VITE_SANITY_DATASET` (browser image URLs), or `SANITY_STUDIO_PROJECT_ID` / `SANITY_STUDIO_DATASET` (Studio).
-- **The home page does not warm wall images.** Photos, about, and videos load on their own routes.
+- **The home view keeps wall photos as thumbnails.** After the intro, an idle prefetch warms the frame bitmap and the next still. Photo, about, and video lists still load when the boards mount with the station.
 - **A publish can take about a minute to show up** on a warm CDN cache (`s-maxage=60` for Sanity content, `s-maxage=3600` for a non-empty video list).

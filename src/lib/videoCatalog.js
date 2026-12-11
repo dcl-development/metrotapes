@@ -1,4 +1,4 @@
-/** One in-flight request shared by the kiosk and the video page. */
+/** One in-flight request shared by the kiosk and the video page. Cleared again on error so a retry refetches. */
 let catalogPromise = null
 
 const VIDEO_ID = /^[\w-]{6,}$/
@@ -41,7 +41,15 @@ async function fetchCatalog() {
 }
 
 export function loadVideoCatalog() {
-  if (!catalogPromise) catalogPromise = fetchCatalog()
+  if (!catalogPromise) {
+    const request = fetchCatalog()
+    catalogPromise = request
+    // Share the request while it is in flight, but never keep a failure: a
+    // dropped connection on the first visit must not stick until reload.
+    request.then((entry) => {
+      if (entry.status === 'error' && catalogPromise === request) catalogPromise = null
+    })
+  }
   return catalogPromise
 }
 

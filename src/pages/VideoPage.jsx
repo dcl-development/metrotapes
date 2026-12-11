@@ -244,6 +244,28 @@ const Transport = styled.div`
   }
 `
 
+const RetryButton = styled.button`
+  display: block;
+  margin: 1.25rem auto 0;
+  padding: 0.6rem 1.1rem;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #181b1f;
+  color: #fff;
+  font-family: ${font};
+  font-size: 0.95rem;
+  letter-spacing: -0.02em;
+  cursor: pointer;
+
+  &:hover {
+    border-color: rgba(255, 255, 255, 0.28);
+    background: #22262b;
+  }
+
+  &:active {
+    background: #0c0e10;
+  }
+`
+
 const TwBtn = styled.button`
   width: 40px;
   height: 40px;
@@ -472,6 +494,7 @@ export default function VideoPage() {
   const [videos, setVideos] = useState([])
   const [status, setStatus] = useState('loading')
   const [statusDetail, setStatusDetail] = useState('')
+  const [loadAttempt, setLoadAttempt] = useState(0)
   const [featuredId, setFeaturedId] = useState(null)
   const [playing, setPlaying] = useState(false)
   // Clip whose iframe is live. Pause keeps this set so play does not rebuild it.
@@ -494,7 +517,13 @@ export default function VideoPage() {
       }
     })
     return () => { alive = false }
-  }, [])
+  }, [loadAttempt])
+
+  const retryCatalog = () => {
+    setStatus('loading')
+    setStatusDetail('')
+    setLoadAttempt((n) => n + 1)
+  }
 
   const onVideo = location.pathname === '/video'
 
@@ -589,6 +618,9 @@ export default function VideoPage() {
             <span style={{ display: 'block', marginTop: '0.75rem', opacity: 0.8, fontSize: '0.95rem' }}>
               {statusDetail}
             </span>
+          ) : null}
+          {status === 'error' ? (
+            <RetryButton type="button" onClick={retryCatalog}>Try again</RetryButton>
           ) : null}
         </FrostNote>
       )}

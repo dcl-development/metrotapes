@@ -6,6 +6,7 @@ import Header from './components/Header'
 import BootScreen from './components/BootScreen'
 import { preloadStationAssets } from './lib/preloadStation'
 import { BOOT_CEREMONY_MS, BOOT_LIMIT_MS } from './lib/bootGate'
+import { clearReplayPending, stationIntroPhase } from './lib/introReplay'
 import FlatHome from './components/FlatHome'
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import styled from 'styled-components'
@@ -176,11 +177,16 @@ function AppContent() {
   const [pageReady, setPageReady] = useState(false)
   const [bootLeaving, setBootLeaving] = useState(false)
   const [bootGone, setBootGone] = useState(skipIntro || !station)
+  const [replayPending, setReplayPending] = useState(false)
   const booted = assetsReady && sceneReady
-  const arriving = atKiosk && !entered
+  const { arriving, shot } = stationIntroPhase({
+    atKiosk,
+    entered,
+    replayPending,
+    shotFromRoute,
+  })
   const showBoot = arriving && !bootGone
-  const shot = arriving ? 'kiosk' : (shotFromRoute || 'kiosk')
-  const onPage = Boolean(shotFromRoute && shotFromRoute !== 'kiosk')
+  const onPage = Boolean(shotFromRoute && shotFromRoute !== 'kiosk' && !replayPending)
   const showPage = onPage && pageReady
   const leaveRef = useRef({ tryLeave: () => false, goHome: null })
   const bootShownAt = useRef(0)
@@ -189,6 +195,7 @@ function AppContent() {
     navigate('/')
     if (typeof leaveRef.current.goHome === 'function') leaveRef.current.goHome()
     if (!station || skipIntro) return
+    setReplayPending(true)
     bootShownAt.current = 0
     setBootLeaving(false)
     setBootGone(false)
@@ -245,6 +252,12 @@ function AppContent() {
 
   const enteredRef = useRef(entered)
   enteredRef.current = entered
+
+  useEffect(() => {
+    if (clearReplayPending({ replayPending, atKiosk, entered })) {
+      setReplayPending(false)
+    }
+  }, [replayPending, atKiosk, entered])
 
   useEffect(() => {
     if (!station) {

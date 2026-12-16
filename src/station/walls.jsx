@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { STAIR_N, STAIR_RUN, STAIR_X, STAIR_Z0, WALL_X, isWallPov } from './space'
 import { WALL_BEZEL, getWallFace } from '../lib/wallSize'
-import { applyCss3dCamera, css3dLayerLive, isIOSWebKit, objectCssMatrix } from './css3d'
+import { applyCss3dCamera, css3dLayerLive, objectCssMatrix, wallHtmlScreenY } from './css3d'
 import { lumaAsAlpha, makeLabelTexture, paintExitSign } from './textures'
 import { makeBoardLabel, wallBoardList } from './boards'
 import { useFrame, useLoader, useThree } from '@react-three/fiber'
@@ -373,9 +373,7 @@ export function WallBoards({
   const chrome = { color: '#e8ebef', roughness: 0.2, metalness: 0.86 }
   const { boardW, boardH, boardY, contentW, contentH, contentY, titleY, titleH } = face
   const y = Number.isFinite(boardY) ? boardY : 1.72
-  // iOS residual: HTML sits high in the chrome hole. Move the 3D anchor down only —
-  // do not touch CSS perspective / transform-origin (that blanks overlays).
-  const screenY = y + contentY + (isIOSWebKit() ? -titleH * 1.15 : 0)
+  const screenY = wallHtmlScreenY(y, contentY, titleH)
 
   return (
     <group>

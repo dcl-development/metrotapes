@@ -57,6 +57,23 @@ export function isIOSWebKit() {
   return navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1
 }
 
+export function isMobileViewport() {
+  return typeof window !== 'undefined' && window.innerWidth < 768
+}
+
+/**
+ * World Y for the CSS-3D wall screen anchor. Must match the content opening in
+ * the chrome frame. iPad-and-up still uses the legacy iOS downward nudge; phones
+ * align with the frame once perspective-origin is pinned in applyCss3dCamera.
+ */
+export function wallHtmlScreenY(boardY, contentY, titleH) {
+  const y = (Number.isFinite(boardY) ? boardY : 1.72) + contentY
+  if (isIOSWebKit() && !isMobileViewport()) {
+    return y - titleH * 1.15
+  }
+  return y
+}
+
 function evenPx(n) {
   const v = Math.round(n)
   return v - (v % 2)

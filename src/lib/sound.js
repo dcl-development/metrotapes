@@ -85,13 +85,32 @@ let stationLive = true
 let stationAudioBound = false
 let lastSteamAt = 0
 let lastRatAt = 0
+let notifying = false
+let notifyAgain = false
 
 function notify() {
+  if (notifying) {
+    notifyAgain = true
+    return
+  }
+  notifying = true
   const snap = { muted, unlocked, tabHidden, ducked }
-  listeners.forEach((fn) => {
-    try { fn(snap) } catch { /* ignore */ }
-  })
-  syncStationAudio(snap)
+  try {
+    listeners.forEach((fn) => {
+      try { fn(snap) } catch { /* ignore */ }
+    })
+  } finally {
+    notifying = false
+  }
+  if (stationAudioBound) {
+    queueMicrotask(() => {
+      syncStationAudio({ muted, unlocked, tabHidden, ducked })
+    })
+  }
+  if (notifyAgain) {
+    notifyAgain = false
+    queueMicrotask(() => notify())
+  }
 }
 
 async function fetchSample(key, url) {
@@ -193,7 +212,7 @@ function syncStationAudio(snap) {
     stopTrainOneShot()
     return
   }
-  void ensureAudioRunning().then((running) => {
+  void resumeRunningContext().then((running) => {
     if (!running) return
     return ensureSampleBuffers()
   }).then(() => {
@@ -299,15 +318,11 @@ function markUnlockedFromGesture() {
       persistMuted()
     }
   }
-  notify()
+  if (first) notify()
 }
 
-/**
- * Resume (or create) the context. Call from gesture handlers / playSound.
- * Marks unlocked synchronously so a same-gesture click is not dropped.
- */
-export function ensureAudioRunning() {
-  markUnlockedFromGesture()
+/** Resume an already-unlocked context without re-entering notify (station sync). */
+function resumeRunningContext() {
   const c = getContext()
   if (!c || c.state === 'closed') return resumeChain.then(() => null)
   resumeChain = resumeChain.then(async () => {
@@ -319,6 +334,15 @@ export function ensureAudioRunning() {
     return c.state === 'running' ? c : null
   })
   return resumeChain
+}
+
+/**
+ * Resume (or create) the context. Call from gesture handlers / playSound.
+ * Marks unlocked synchronously so a same-gesture click is not dropped.
+ */
+export function ensureAudioRunning() {
+  markUnlockedFromGesture()
+  return resumeRunningContext()
 }
 
 async function unlockFromGesture() {
@@ -610,5 +634,7 @@ export function _resetSoundStateForTests() {
   stationLive = true
   lastSteamAt = 0
   lastRatAt = 0
+  notifying = false
+  notifyAgain = false
   resumeChain = Promise.resolve()
 }

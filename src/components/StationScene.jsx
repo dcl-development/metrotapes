@@ -22,7 +22,7 @@ import { useGfx } from '../lib/useGfx'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useStationMaps } from '../station/textures'
 import { wallBoardList } from '../station/boards'
-import { playBoardSelect, playUiClick } from '../lib/sound'
+import { playBoardSelect, playCrtZap, playMetroTap, playUiClick, setStationAudioLive } from '../lib/sound'
 const StationBloom = lazy(() => import('./StationBloom'))
 
 const LazyVibeRat = lazy(() => import('../station/rat'))
@@ -183,6 +183,12 @@ export default function StationScene({
       && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
     [],
   )
+
+  useEffect(() => {
+    setStationAudioLive(true)
+    return () => setStationAudioLive(false)
+  }, [])
+
   const [zap, setZap] = useState('closed')
   const [kioskArrived, setKioskArrived] = useState(false)
   const [immersed, setImmersed] = useState(false)
@@ -423,6 +429,7 @@ export default function StationScene({
     suppressOpen.current = false
     setCamSettled(false)
     setKioskZoom('close')
+    playMetroTap()
     if (zapRef.current !== 'open' && zapRef.current !== 'opening') {
       zapRef.current = reducedMotion ? 'open' : 'opening'
     }
@@ -431,6 +438,10 @@ export default function StationScene({
       return reducedMotion ? 'open' : 'opening'
     })
   }, [reducedMotion])
+
+  useEffect(() => {
+    if (zap === 'opening' && !reducedMotion) playCrtZap()
+  }, [zap, reducedMotion])
 
   useEffect(() => {
     if (!leaveRef) return undefined

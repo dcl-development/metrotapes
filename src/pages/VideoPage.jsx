@@ -9,6 +9,7 @@ import {
   videoEmbedMounted,
   youtubeEmbedSrc,
 } from '../lib/videoPlayer'
+import { setSoundDucked } from '../lib/sound'
 import { font, route } from '../styles/theme'
 
 const GREEN = route.video
@@ -571,6 +572,12 @@ export default function VideoPage() {
     videoId: featured?.videoId,
   })
   const embedOrigin = typeof window !== 'undefined' ? window.location.origin : ''
+
+  useEffect(() => {
+    const duck = Boolean(onVideo && playing && embedOn)
+    setSoundDucked(duck)
+    return () => setSoundDucked(false)
+  }, [onVideo, playing, embedOn])
 
   const resumeClip = () => {
     if (!featured) return

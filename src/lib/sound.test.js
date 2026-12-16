@@ -10,6 +10,11 @@ import {
   _resetSoundStateForTests,
   getSoundMuted,
   setSoundMuted,
+  initSound,
+  setSoundDucked,
+  setStationAudioLive,
+  ensureAudioRunning,
+  subscribeSound,
 } from './sound.js'
 
 describe('parseMutedStorage', () => {
@@ -69,5 +74,25 @@ describe('mute persistence api', () => {
     setSoundMuted(false)
     assert.equal(getSoundMuted(), false)
     assert.equal(SOUND_STORAGE_KEY, 'metrotapes.soundMuted')
+  })
+})
+
+describe('notify reentrancy', () => {
+  it('does not overflow the stack when station sync resumes audio after unlock', () => {
+    _resetSoundStateForTests()
+    initSound()
+    void ensureAudioRunning()
+    setStationAudioLive(true)
+    let depth = 0
+    let maxDepth = 0
+    subscribeSound(() => {
+      depth += 1
+      maxDepth = Math.max(maxDepth, depth)
+      depth -= 1
+    })
+    assert.doesNotThrow(() => {
+      for (let i = 0; i < 64; i += 1) setSoundDucked(i % 2 === 0)
+    })
+    assert.ok(maxDepth <= 1, `listener re-entry depth ${maxDepth}`)
   })
 })

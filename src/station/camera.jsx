@@ -3,6 +3,7 @@ import { KIOSK_PAN_SEC, smootherstep, stepFlight } from './cameraMotion'
 import { CAM, isWallPov, resolvePov } from './space'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useLayoutEffect, useMemo, useRef } from 'react'
+import { playCameraGlide } from '../lib/sound'
 
 const WALL_FLY_SEC = 1.28
 
@@ -72,6 +73,7 @@ export function CameraRig({ pov, kioskZoom = 'close', onArrive, locked = false, 
       panOn.current = false
       flyT.current = 0
       flyDur.current = WALL_FLY_SEC
+      if (!reducedMotion) playCameraGlide()
       flyFrom.copy(camera.position)
       flyLookFrom.copy(look.current)
       flyFovFrom.current = camera.fov
@@ -108,8 +110,9 @@ export function CameraRig({ pov, kioskZoom = 'close', onArrive, locked = false, 
     flyFovFrom.current = camera.fov
     flyFovTo.current = shot.fov
     panOn.current = true
+    if (!reducedMotion) playCameraGlide()
     if (busyRef) busyRef.current = true
-  }, [flyKey, locked, camera, flyFrom, flyLookFrom, flyGoal, flyLookGoal, busyRef])
+  }, [flyKey, locked, camera, flyFrom, flyLookFrom, flyGoal, flyLookGoal, busyRef, reducedMotion])
 
   useLayoutEffect(() => {
     if (locked) return

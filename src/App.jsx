@@ -6,6 +6,7 @@ import Header from './components/Header'
 import BootScreen from './components/BootScreen'
 import { preloadStationAssets } from './lib/preloadStation'
 import { BOOT_CEREMONY_MS, BOOT_LIMIT_MS } from './lib/bootGate'
+import { initSound, playBootChime } from './lib/sound'
 import FlatHome from './components/FlatHome'
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import styled from 'styled-components'
@@ -219,6 +220,10 @@ function AppContent() {
   usePageMeta()
 
   useEffect(() => {
+    initSound()
+  }, [])
+
+  useEffect(() => {
     const el = headerRef.current
     if (!el) return undefined
     const apply = () => {
@@ -299,6 +304,7 @@ function AppContent() {
     let fadeTimer = 0
     const startTimer = window.setTimeout(() => {
       setBootLeaving(true)
+      if (!skipIntro) playBootChime()
       fadeTimer = window.setTimeout(() => {
         bootShownAt.current = 0
         setBootGone(true)

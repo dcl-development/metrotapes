@@ -1,5 +1,5 @@
 /** Seconds the train waits at the platform before auto-departing. */
-export const TRAIN_PARKED_DWELL_SEC = 5
+export const TRAIN_PARKED_DWELL_SEC = 20
 
 /**
  * @typedef {'parked' | 'departing' | 'arriving'} TrainMotionPhase

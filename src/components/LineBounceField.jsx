@@ -1,14 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import styled from 'styled-components'
-import { lineBounceGainFromImpact, stepLineBullet } from '../lib/lineBounce'
-import { playLineBounce } from '../lib/sound'
+import { stepLineBullet } from '../lib/lineBounce'
 import { SUBWAY_LINES } from '../lib/subwayLines'
 
 const Field = styled.div`
   position: absolute;
   inset: 0;
   overflow: hidden;
-  pointer-events: ${(p) => (p.$interactive ? 'auto' : 'none')};
+  pointer-events: none;
   z-index: 0;
 `
 
@@ -52,11 +51,7 @@ function usePrefersReducedMotion() {
 /**
  * Bouncing MTA line bullets, scoped to a parent box (e.g. MetroCard LCD).
  */
-export default function LineBounceField({
-  size = 16,
-  speed = 1.15,
-  pageSfx = false,
-}) {
+export default function LineBounceField({ size = 16, speed = 1.15 }) {
   const reducedMotion = usePrefersReducedMotion()
   const fieldRef = useRef(null)
   const nodeRefs = useRef([])
@@ -97,11 +92,6 @@ export default function LineBounceField({
       for (let i = 0; i < motion.length; i += 1) {
         const next = stepLineBullet(motion[i], bounds, speed)
         motion[i] = next
-        if (pageSfx && next.wallHit) {
-          playLineBounce({
-            impact: lineBounceGainFromImpact(next.impact ?? 0) * 2.4,
-          })
-        }
         const node = nodeRefs.current[i]
         if (node) node.style.transform = `translate(${next.x}px, ${next.y}px)`
       }
@@ -122,15 +112,10 @@ export default function LineBounceField({
       cancelAnimationFrame(frame)
       observer.disconnect()
     }
-  }, [reducedMotion, size, speed, pageSfx])
-
-  const onBulletTap = () => {
-    if (!pageSfx) return
-    playLineBounce({ impact: 2.2 })
-  }
+  }, [reducedMotion, size, speed])
 
   return (
-    <Field ref={fieldRef} $interactive={pageSfx} aria-hidden={pageSfx ? undefined : 'true'}>
+    <Field ref={fieldRef} aria-hidden="true">
       {placed.map((bubble, index) => (
         <Circle
           key={bubble.id}
@@ -139,12 +124,7 @@ export default function LineBounceField({
           $color={bubble.color}
           $textColor={bubble.textColor}
           $compact={bubble.line.length > 1}
-          style={{
-            transform: `translate(${bubble.x}px, ${bubble.y}px)`,
-            pointerEvents: pageSfx ? 'auto' : 'none',
-            cursor: pageSfx ? 'pointer' : undefined,
-          }}
-          onPointerDown={pageSfx ? onBulletTap : undefined}
+          style={{ transform: `translate(${bubble.x}px, ${bubble.y}px)` }}
         >
           {bubble.line}
         </Circle>

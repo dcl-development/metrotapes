@@ -20,7 +20,7 @@ const MASTER_NORMAL = 0.72
 const MASTER_DUCK = 0.28
 const MASTER_TAB_HIDDEN = 0
 
-/** @typedef {'ui' | 'board' | 'glide' | 'boot' | 'muteTick' | 'metroTap' | 'crtZap' | 'steam' | 'rat' | 'filmTick' | 'shutterOpen' | 'shutterDismiss' | 'lineBounce' | 'tapeSelect'} SoundId */
+/** @typedef {'ui' | 'board' | 'glide' | 'boot' | 'muteTick' | 'metroTap' | 'crtZap' | 'rat' | 'filmTick' | 'shutterOpen' | 'shutterDismiss' | 'tapeSelect'} SoundId */
 
 /**
  * @param {string | null | undefined} raw
@@ -57,17 +57,15 @@ export const CUE_PEAK_GAIN = {
   muteTick: 0.12,
   metroTap: 0.16,
   crtZap: 0.14,
-  steam: 0.07,
   rat: 0.09,
   filmTick: 0.1,
   shutterOpen: 0.14,
   shutterDismiss: 0.085,
-  lineBounce: 0.12,
   tapeSelect: 0.16,
 }
 
 export const FILM_TICK_MIN_MS = 58
-export const LINE_BOUNCE_MIN_MS = 105
+export const RAT_SCURRY_MIN_MS = 5200
 
 /**
  * @param {number} nowMs
@@ -100,10 +98,8 @@ let trainBedGain = null
 let trainOneShot = null
 let stationLive = true
 let stationAudioBound = false
-let lastSteamAt = 0
 let lastRatAt = 0
 let lastFilmTickAt = 0
-let lastLineBounceAt = 0
 let notifying = false
 let notifyAgain = false
 
@@ -156,6 +152,9 @@ function ensureSampleBuffers() {
     loaded.forEach(([key, buf]) => {
       sampleBuffers[key] = buf
     })
+    if (stationAudioBound) {
+      syncStationAudio({ muted, unlocked, tabHidden, ducked })
+    }
   })()
   return sampleLoad
 }
@@ -340,18 +339,31 @@ function markUnlockedFromGesture() {
   if (first) notify()
 }
 
-/** Resume an already-unlocked context without re-entering notify (station sync). */
-function resumeRunningContext() {
+/**
+ * Resume a suspended context.
+ * @param {{ fromGesture?: boolean }} [opts] Fresh gestures must not wait on a
+ *   stale chain left by playBootChime() or other pre-gesture resume() attempts.
+ */
+function resumeRunningContext(opts = {}) {
   const c = getContext()
-  if (!c || c.state === 'closed') return resumeChain.then(() => null)
-  resumeChain = resumeChain.then(async () => {
+  if (!c || c.state === 'closed') return Promise.resolve(null)
+  if (c.state === 'running') return Promise.resolve(c)
+
+  const attempt = (async () => {
     try {
       if (c.state === 'suspended') await c.resume()
     } catch {
       return null
     }
     return c.state === 'running' ? c : null
-  })
+  })()
+
+  if (opts.fromGesture) {
+    resumeChain = attempt.catch(() => null)
+    return attempt
+  }
+
+  resumeChain = resumeChain.catch(() => null).then(() => attempt)
   return resumeChain
 }
 
@@ -364,8 +376,16 @@ export function ensureAudioRunning() {
   return resumeRunningContext()
 }
 
+async function kickStationAudioAfterUnlock() {
+  const running = await resumeRunningContext({ fromGesture: true })
+  if (!running) return
+  await ensureSampleBuffers()
+  syncStationAudio({ muted, unlocked, tabHidden, ducked })
+}
+
 async function unlockFromGesture() {
-  await ensureAudioRunning()
+  markUnlockedFromGesture()
+  await kickStationAudioAfterUnlock()
 }
 
 function onVisibility() {
@@ -381,6 +401,8 @@ function bindGestures() {
   loadPrefs()
   const unlock = () => { void unlockFromGesture() }
   window.addEventListener('pointerdown', unlock, { capture: true, passive: true })
+  window.addEventListener('touchstart', unlock, { capture: true, passive: true })
+  window.addEventListener('click', unlock, { capture: true, passive: true })
   window.addEventListener('keydown', unlock, { capture: true, passive: true })
   document.addEventListener('visibilitychange', onVisibility)
   tabHidden = document.hidden
@@ -518,10 +540,6 @@ function synth(id, mix = {}) {
       noiseBurst(t0 + 0.03, 0.09, { freq: 2200, q: 0.9, gain: CUE_PEAK_GAIN.crtZap * 0.45 })
       toneClick(t0 + 0.05, 95, CUE_PEAK_GAIN.crtZap * 0.5, 0.08)
       break
-    case 'steam':
-      noiseBurst(t0, 0.18, { freq: 680, q: 0.35, gain: CUE_PEAK_GAIN.steam * 0.9 })
-      noiseBurst(t0 + 0.04, 0.22, { freq: 1100, q: 0.5, gain: CUE_PEAK_GAIN.steam * 0.55 })
-      break
     case 'rat':
       noiseBurst(t0, 0.05, { freq: 2400, q: 1.4, gain: g('rat') * 0.4 })
       toneClick(t0, 920, g('rat') * 0.35, 0.035)
@@ -540,11 +558,6 @@ function synth(id, mix = {}) {
     case 'shutterDismiss':
       toneClick(t0, 260, g('shutterDismiss'), 0.07)
       noiseBurst(t0 + 0.02, 0.04, { freq: 520, q: 0.5, gain: g('shutterDismiss') * 0.4 })
-      break
-    case 'lineBounce':
-      toneClick(t0, 520 + 80 * scale, g('lineBounce'), 0.038)
-      toneClick(t0 + 0.016, 380, g('lineBounce') * 0.85, 0.034)
-      noiseBurst(t0, 0.018, { freq: 1600, q: 1.15, gain: g('lineBounce') * 0.28 })
       break
     case 'tapeSelect':
       noiseBurst(t0, 0.045, { freq: 620, q: 0.75, gain: g('tapeSelect') * 0.55 })
@@ -586,24 +599,18 @@ export function playCameraGlide({ reducedMotion = false } = {}) {
   playSound('glide')
 }
 export function playBootChime() {
-  playSound('boot', { bypassUnlock: false })
+  // Boot fade-out is not a user gesture — never create/resume the context here.
+  if (!unlocked) return
+  playSound('boot')
 }
 export function playMuteTick() { playSound('muteTick', { force: true }) }
 export function playMetroTap() { playSound('metroTap') }
 export function playCrtZap() { playSound('crtZap') }
 
-/** Rate-limited steam puff hiss for particles. */
-export function playSteamPuff() {
-  const t = typeof performance !== 'undefined' ? performance.now() : Date.now()
-  if (t - lastSteamAt < 280) return
-  lastSteamAt = t
-  playSound('steam')
-}
-
-/** Rate-limited scurry when the rat darts. */
+/** Rate-limited scurry when the rat darts (visual run only; not a loop). */
 export function playRatScurry() {
   const t = typeof performance !== 'undefined' ? performance.now() : Date.now()
-  if (t - lastRatAt < 2800) return
+  if (!shouldAllowRateLimitedCue(t, lastRatAt, RAT_SCURRY_MIN_MS)) return
   lastRatAt = t
   playSound('rat')
 }
@@ -618,18 +625,6 @@ export function playFilmTick() {
 
 export function playShutterOpen() { playSound('shutterOpen') }
 export function playShutterDismiss() { playSound('shutterDismiss') }
-
-/**
- * @param {{ impact?: number }} [opts]
- */
-export function playLineBounce(opts = {}) {
-  const t = typeof performance !== 'undefined' ? performance.now() : Date.now()
-  if (!shouldAllowRateLimitedCue(t, lastLineBounceAt, LINE_BOUNCE_MIN_MS)) return
-  lastLineBounceAt = t
-  const impact = typeof opts.impact === 'number' ? opts.impact : 1
-  const gainScale = 0.28 + Math.min(1, Math.max(0, impact / 2.6)) * 0.72
-  playSound('lineBounce', { gainScale })
-}
 
 export function playTapeSelect() { playSound('tapeSelect') }
 
@@ -706,10 +701,8 @@ export function _resetSoundStateForTests() {
   prefsLoaded = false
   stationAudioBound = false
   stationLive = true
-  lastSteamAt = 0
   lastRatAt = 0
   lastFilmTickAt = 0
-  lastLineBounceAt = 0
   notifying = false
   notifyAgain = false
   resumeChain = Promise.resolve()

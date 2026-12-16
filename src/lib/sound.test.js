@@ -3,6 +3,7 @@ import { describe, it } from 'node:test'
 import {
   SOUND_STORAGE_KEY,
   CUE_PEAK_GAIN,
+  RAT_SCURRY_MIN_MS,
   canPlaySound,
   masterGainLevel,
   measureCuePeak,
@@ -16,10 +17,10 @@ import {
   ensureAudioRunning,
   subscribeSound,
   FILM_TICK_MIN_MS,
-  LINE_BOUNCE_MIN_MS,
   shouldAllowRateLimitedCue,
   playFilmTick,
-  playLineBounce,
+  playRatScurry,
+  playBootChime,
 } from './sound.js'
 
 describe('parseMutedStorage', () => {
@@ -76,11 +77,12 @@ describe('measureCuePeak', () => {
 })
 
 describe('page cue rate limits', () => {
-  it('gates film ticks and line bounces by interval', () => {
+  it('gates film ticks and rat scurry by interval', () => {
     assert.equal(shouldAllowRateLimitedCue(100, 0, FILM_TICK_MIN_MS), true)
     assert.equal(shouldAllowRateLimitedCue(100, 80, FILM_TICK_MIN_MS), false)
     assert.equal(shouldAllowRateLimitedCue(300, 80, FILM_TICK_MIN_MS), true)
-    assert.equal(shouldAllowRateLimitedCue(200, 150, LINE_BOUNCE_MIN_MS), false)
+    assert.equal(shouldAllowRateLimitedCue(6000, 1000, RAT_SCURRY_MIN_MS), false)
+    assert.equal(shouldAllowRateLimitedCue(7000, 1000, RAT_SCURRY_MIN_MS), true)
   })
 
   it('drops overlapping film ticks while muted', () => {
@@ -89,8 +91,29 @@ describe('page cue rate limits', () => {
     assert.doesNotThrow(() => {
       playFilmTick()
       playFilmTick()
-      playLineBounce({ impact: 1 })
+      playRatScurry()
     })
+  })
+})
+
+describe('first-gesture unlock', () => {
+  it('does not unlock or resume audio from the boot chime alone', () => {
+    _resetSoundStateForTests()
+    initSound()
+    let snap = { unlocked: false }
+    subscribeSound((s) => { snap = s })
+    playBootChime()
+    assert.equal(snap.unlocked, false)
+  })
+
+  it('marks audio unlocked synchronously when ensureAudioRunning runs', () => {
+    _resetSoundStateForTests()
+    initSound()
+    let snap = { unlocked: false }
+    subscribeSound((s) => { snap = s })
+    assert.equal(snap.unlocked, false)
+    void ensureAudioRunning()
+    assert.equal(snap.unlocked, true)
   })
 })
 

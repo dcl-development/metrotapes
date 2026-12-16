@@ -26,6 +26,18 @@ export function shouldArmVideoRequest({ onPage, status, requested, armed }) {
   return armed !== requested
 }
 
+/** Autoplay the featured (first) clip when entering `/video` without a `?v=` deep link. */
+export function shouldAutoPlayFeatured({
+  onPage,
+  status,
+  featuredId,
+  requested,
+  autoPlayed,
+}) {
+  if (!onPage || status !== 'ready' || !featuredId || requested || autoPlayed) return false
+  return true
+}
+
 export function postYouTubeCommand(frame, func) {
   const win = frame?.contentWindow
   if (!win || typeof win.postMessage !== 'function') return false

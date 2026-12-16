@@ -7,10 +7,9 @@ import { useGfx } from '../lib/useGfx'
 import {
   advanceParkedTimer,
   shouldAutoDepart,
-  trainMotionGain,
   trainPhaseCue,
 } from '../lib/trainCycle'
-import { playTrainPhaseCue, setTrainMotionBed } from '../lib/sound'
+import { playTrainPhaseCue } from '../lib/sound'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 function createCarProfile(w, h, arch) {
@@ -382,13 +381,6 @@ export function Train({ invite = false, blockClicksRef, intro = false, rollIn = 
       m.speed = Math.min(22, m.speed + d * 9)
       m.z += m.speed * d
       root.current.position.z = m.z
-      setTrainMotionBed(trainMotionGain({
-        phase: m.phase,
-        z: m.z,
-        trainZ: TRAIN_Z,
-        arriveZ: TRAIN_ARRIVE_Z,
-        departZ: TRAIN_DEPART_Z,
-      }))
       if (m.z >= TRAIN_DEPART_Z) {
         const next = m.nextLine
         m.phase = 'arriving'
@@ -405,25 +397,15 @@ export function Train({ invite = false, blockClicksRef, intro = false, rollIn = 
       m.speed = Math.max(2.2, Math.min(14, remain * 0.55))
       m.z = Math.min(TRAIN_Z, m.z + m.speed * d)
       root.current.position.z = m.z
-      setTrainMotionBed(trainMotionGain({
-        phase: m.phase,
-        z: m.z,
-        trainZ: TRAIN_Z,
-        arriveZ: TRAIN_ARRIVE_Z,
-        departZ: TRAIN_DEPART_Z,
-      }))
       if (m.z >= TRAIN_Z - 0.04) {
         m.z = TRAIN_Z
         m.speed = 0
         m.phase = 'parked'
         m.parkedSec = 0
         root.current.position.z = TRAIN_Z
-        setTrainMotionBed(0)
       }
       return
     }
-
-    setTrainMotionBed(0)
   })
 
   const onTrainClick = (event) => {

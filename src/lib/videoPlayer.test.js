@@ -3,6 +3,7 @@ import { describe, it } from 'node:test'
 import {
   postYouTubeCommand,
   shouldArmVideoRequest,
+  shouldAutoPlayFeatured,
   videoEmbedMounted,
   youtubeEmbedSrc,
 } from './videoPlayer.js'
@@ -75,6 +76,45 @@ describe('shouldArmVideoRequest', () => {
       status: 'loading',
       requested: 'abc',
       armed: '',
+    }), false)
+  })
+})
+
+describe('shouldAutoPlayFeatured', () => {
+  it('autoplays the first clip when entering /video without ?v=', () => {
+    assert.equal(shouldAutoPlayFeatured({
+      onPage: true,
+      status: 'ready',
+      featuredId: 'abc',
+      requested: '',
+      autoPlayed: false,
+    }), true)
+  })
+
+  it('skips when a deep link or repeat arm already ran', () => {
+    assert.equal(shouldAutoPlayFeatured({
+      onPage: true,
+      status: 'ready',
+      featuredId: 'abc',
+      requested: 'xyz',
+      autoPlayed: false,
+    }), false)
+    assert.equal(shouldAutoPlayFeatured({
+      onPage: true,
+      status: 'ready',
+      featuredId: 'abc',
+      requested: '',
+      autoPlayed: true,
+    }), false)
+  })
+
+  it('waits until the catalog is ready', () => {
+    assert.equal(shouldAutoPlayFeatured({
+      onPage: true,
+      status: 'loading',
+      featuredId: 'abc',
+      requested: '',
+      autoPlayed: false,
     }), false)
   })
 })

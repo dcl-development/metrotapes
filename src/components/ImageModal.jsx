@@ -1,5 +1,5 @@
 import { useEffect, useCallback } from 'react'
-import { playShutterDismiss, playShutterOpen } from '../lib/sound'
+import { playPageTap } from '../lib/sound'
 import styled from 'styled-components'
 import { imageAlt, urlFor } from '../lib/sanity'
 import { cushy } from '../styles/theme'
@@ -93,7 +93,7 @@ const NavButton = styled(Button)`
 
 export default function ImageModal({ isOpen, onClose, currentImage, mediaItems }) {
     const dismiss = useCallback(() => {
-        playShutterDismiss()
+        playPageTap()
         onClose()
     }, [onClose])
 
@@ -109,7 +109,7 @@ export default function ImageModal({ isOpen, onClose, currentImage, mediaItems }
         } while (newIndex !== currentIndex && mediaItems[newIndex].type !== 'image')
 
         if (newIndex !== currentIndex && mediaItems[newIndex].type === 'image') {
-            playShutterOpen()
+            playPageTap()
             onClose(mediaItems[newIndex].image)
         }
     }, [currentIndex, mediaItems, onClose])
@@ -122,7 +122,7 @@ export default function ImageModal({ isOpen, onClose, currentImage, mediaItems }
         } while (newIndex !== currentIndex && mediaItems[newIndex].type !== 'image')
 
         if (newIndex !== currentIndex && mediaItems[newIndex].type === 'image') {
-            playShutterOpen()
+            playPageTap()
             onClose(mediaItems[newIndex].image)
         }
     }, [currentIndex, mediaItems, onClose])

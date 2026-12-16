@@ -3,8 +3,6 @@ import * as THREE from 'three'
 import { TRACK_W, TRACK_X0, TRACK_Y } from './space'
 import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
-import { playRatScurry } from '../lib/sound'
-
 /** Tiny NYC vibe rat — pear body, pink feet/tail, bob-scurry every so often */
 const RAT_FUR = '#7a5a44'
 const RAT_FUR_DARK = '#5a4030'
@@ -53,7 +51,6 @@ export default function VibeRat() {
       s.path = RAT_PATHS[Math.floor(Math.random() * RAT_PATHS.length)]
       s.progress = 0
       s.mode = 'run'
-      playRatScurry()
       const { a, b } = s.path
       g.position.set(a[0], a[1], a[2])
       g.rotation.y = Math.atan2(b[0] - a[0], b[2] - a[2])

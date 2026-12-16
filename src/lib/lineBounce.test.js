@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { lineBounceGainFromImpact, stepLineBullet } from './lineBounce.js'
+import { stepLineBullet } from './lineBounce.js'
 
 const box = { width: 220, height: 160, size: 15 }
 
@@ -18,13 +18,6 @@ describe('stepLineBullet', () => {
     assert.equal(next.x, box.width - box.size)
     assert.ok(next.vx < 0)
     assert.ok(Math.abs(next.vx) > 1.5)
-    assert.equal(next.wallHit, true)
-    assert.ok((next.impact ?? 0) > 0)
-  })
-
-  it('scales bounce gain from impact', () => {
-    assert.ok(lineBounceGainFromImpact(0) < lineBounceGainFromImpact(2.5))
-    assert.ok(lineBounceGainFromImpact(9) <= 1)
   })
 
   it('does not collapse velocity when the screen has not been laid out', () => {

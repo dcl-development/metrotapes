@@ -3,7 +3,7 @@ import styled from 'styled-components'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faCamera, faVideo, faBook, faBars, faVolumeHigh, faVolumeXmark } from '@fortawesome/free-solid-svg-icons'
-import { playMuteTick, playUiClick } from '../lib/sound'
+import { playMuteTick, playPageTap } from '../lib/sound'
 import { useSoundMuted } from '../hooks/useSoundMuted'
 import { route, station, cushy } from '../styles/theme'
 import { useKioskLeave } from '../context/useKioskLeave'
@@ -302,7 +302,7 @@ export default function Header() {
 
   const handleTitleClick = (e) => {
     e.preventDefault()
-    playUiClick()
+    playPageTap()
     // Prefer station goHome — resets look-aside zoom + returns from wall boards
     if (kioskLeave?.goHome?.()) return
     navigate('/')
@@ -311,12 +311,12 @@ export default function Header() {
   const handleMenuToggle = (e) => {
     e.preventDefault()
     e.stopPropagation()
-    playUiClick()
+    playPageTap()
     setIsOpen(!isOpen)
   }
 
   const handleNavClick = (path) => (e) => {
-    playUiClick()
+    playPageTap()
     if (isMobile) {
       setIsOpen(false)
     }
@@ -332,7 +332,7 @@ export default function Header() {
   }
 
   const handleReset = () => {
-    playUiClick()
+    playPageTap()
     if (kioskLeave?.replay) {
       kioskLeave.replay()
       return

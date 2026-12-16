@@ -4,6 +4,13 @@ import { HOSE, TRAIN_ARRIVE_Z, TRAIN_CAR_L, TRAIN_CAR_N, TRAIN_COUPLE, TRAIN_DEP
 import { TRACK_CX, TRAIN_Y, TRAIN_Z } from './space'
 import { useFrame } from '@react-three/fiber'
 import { useGfx } from '../lib/useGfx'
+import {
+  advanceParkedTimer,
+  shouldAutoDepart,
+  trainMotionGain,
+  trainPhaseCue,
+} from '../lib/trainCycle'
+import { playTrainPhaseCue, setTrainMotionBed } from '../lib/sound'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 function createCarProfile(w, h, arch) {
@@ -220,6 +227,8 @@ export function Train({ invite = false, blockClicksRef, intro = false, rollIn = 
     speed: 0,
     nextLine: 1,
     introArmed: false,
+    parkedSec: 0,
+    lastCuePhase: 'parked',
   })
   const reducedMotion = useMemo(
     () => typeof window !== 'undefined'
@@ -319,6 +328,30 @@ export function Train({ invite = false, blockClicksRef, intro = false, rollIn = 
     const t = state.clock.elapsedTime
     const parked = m.phase === 'parked' && !reducedMotion
     const idleMotion = settings.idleMotion !== false
+    const autoCycle = idleMotion && !intro && !reducedMotion
+
+    if (autoCycle && parked) {
+      m.parkedSec = advanceParkedTimer(m.parkedSec, d, m.phase)
+      if (shouldAutoDepart({
+        phase: m.phase,
+        parkedSec: m.parkedSec,
+        autoCycle: true,
+        hold: blockClicksRef?.current,
+      })) {
+        m.parkedSec = 0
+        m.phase = 'departing'
+        m.speed = 1.2
+        m.nextLine = (lineIndex + 1) % TRAIN_LINES.length
+      }
+    } else if (!parked) {
+      m.parkedSec = 0
+    }
+
+    if (m.phase !== m.lastCuePhase) {
+      const cue = trainPhaseCue(m.phase)
+      if (cue) playTrainPhaseCue(cue)
+      m.lastCuePhase = m.phase
+    }
 
     const wantHover = hoverTarget.current > 0 && parked
     hover.current = THREE.MathUtils.lerp(hover.current, wantHover ? 1 : 0, 1 - Math.exp(-10 * d))
@@ -349,6 +382,13 @@ export function Train({ invite = false, blockClicksRef, intro = false, rollIn = 
       m.speed = Math.min(22, m.speed + d * 9)
       m.z += m.speed * d
       root.current.position.z = m.z
+      setTrainMotionBed(trainMotionGain({
+        phase: m.phase,
+        z: m.z,
+        trainZ: TRAIN_Z,
+        arriveZ: TRAIN_ARRIVE_Z,
+        departZ: TRAIN_DEPART_Z,
+      }))
       if (m.z >= TRAIN_DEPART_Z) {
         const next = m.nextLine
         m.phase = 'arriving'
@@ -365,13 +405,25 @@ export function Train({ invite = false, blockClicksRef, intro = false, rollIn = 
       m.speed = Math.max(2.2, Math.min(14, remain * 0.55))
       m.z = Math.min(TRAIN_Z, m.z + m.speed * d)
       root.current.position.z = m.z
+      setTrainMotionBed(trainMotionGain({
+        phase: m.phase,
+        z: m.z,
+        trainZ: TRAIN_Z,
+        arriveZ: TRAIN_ARRIVE_Z,
+        departZ: TRAIN_DEPART_Z,
+      }))
       if (m.z >= TRAIN_Z - 0.04) {
         m.z = TRAIN_Z
         m.speed = 0
         m.phase = 'parked'
+        m.parkedSec = 0
         root.current.position.z = TRAIN_Z
+        setTrainMotionBed(0)
       }
+      return
     }
+
+    setTrainMotionBed(0)
   })
 
   const onTrainClick = (event) => {
@@ -382,6 +434,7 @@ export function Train({ invite = false, blockClicksRef, intro = false, rollIn = 
     const m = motion.current
     if (m.phase !== 'parked') return
     hoverTarget.current = 0
+    m.parkedSec = 0
     m.phase = 'departing'
     m.speed = 1.2
     m.nextLine = (lineIndex + 1) % TRAIN_LINES.length

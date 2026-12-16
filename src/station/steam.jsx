@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { TRACK_CX, TRACK_Y, TRAIN_Z } from './space'
 import { useFrame } from '@react-three/fiber'
 import { useLayoutEffect, useMemo, useRef } from 'react'
+import { playSteamPuff } from '../lib/sound'
 
 /** Winter-exhaust style steam off the train undercarriage — not station-wide dust */
 const STEAM_N = 48
@@ -57,6 +58,7 @@ export default function TrainSteam() {
       vel[i3 + 1] *= 1 - 0.35 * d
       if (life[i] > 1 || arr[i3 + 1] > trainY + 2.4) {
         life[i] = 0
+        if (i % 9 === 0) playSteamPuff()
         arr[i3] = TRACK_CX - 1.15 + (Math.random() - 0.5) * 0.55
         arr[i3 + 1] = trainY + 0.12 + Math.random() * 0.25
         arr[i3 + 2] = TRAIN_Z - Math.random() * 12

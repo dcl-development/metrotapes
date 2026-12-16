@@ -2,7 +2,9 @@ import { useState, useEffect } from 'react'
 import styled from 'styled-components'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { faCamera, faVideo, faBook, faBars } from '@fortawesome/free-solid-svg-icons'
+import { faCamera, faVideo, faBook, faBars, faVolumeHigh, faVolumeXmark } from '@fortawesome/free-solid-svg-icons'
+import { playMuteTick, playUiClick } from '../lib/sound'
+import { useSoundMuted } from '../hooks/useSoundMuted'
 import { route, station, cushy } from '../styles/theme'
 import { useKioskLeave } from '../context/useKioskLeave'
 
@@ -215,6 +217,35 @@ const NavText = styled.span`
   }
 `
 
+const SoundButton = styled.button`
+  ${cushy}
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  color: rgba(255, 255, 255, 0.78);
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  flex-shrink: 0;
+  transition: color 0.2s ease;
+
+  &:hover {
+    color: white;
+  }
+
+  &:focus-visible {
+    outline: 2px solid rgba(255, 255, 255, 0.9);
+    outline-offset: 3px;
+  }
+
+  @media (min-width: 768px) {
+    width: 44px;
+    height: 44px;
+  }
+`
+
 const MenuButton = styled.button`
   ${cushy}
   display: none;
@@ -252,6 +283,7 @@ const TitleSection = styled.div`
 export default function Header() {
   const [isOpen, setIsOpen] = useState(false)
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768)
+  const [soundMuted, setSoundMuted] = useSoundMuted()
   const navigate = useNavigate()
   const kioskLeave = useKioskLeave()
 
@@ -270,6 +302,7 @@ export default function Header() {
 
   const handleTitleClick = (e) => {
     e.preventDefault()
+    playUiClick()
     // Prefer station goHome — resets look-aside zoom + returns from wall boards
     if (kioskLeave?.goHome?.()) return
     navigate('/')
@@ -278,10 +311,12 @@ export default function Header() {
   const handleMenuToggle = (e) => {
     e.preventDefault()
     e.stopPropagation()
+    playUiClick()
     setIsOpen(!isOpen)
   }
 
   const handleNavClick = (path) => (e) => {
+    playUiClick()
     if (isMobile) {
       setIsOpen(false)
     }
@@ -290,7 +325,14 @@ export default function Header() {
     }
   }
 
+  const handleSoundToggle = () => {
+    const next = !soundMuted
+    setSoundMuted(next)
+    if (!next) playMuteTick()
+  }
+
   const handleReset = () => {
+    playUiClick()
     if (kioskLeave?.replay) {
       kioskLeave.replay()
       return
@@ -349,6 +391,18 @@ export default function Header() {
                 {renderNavItems()}
               </NavList>
             )}
+            <SoundButton
+              type="button"
+              onClick={handleSoundToggle}
+              aria-label={soundMuted ? 'Unmute sound' : 'Mute sound'}
+              aria-pressed={soundMuted}
+            >
+              <FontAwesomeIcon
+                icon={soundMuted ? faVolumeXmark : faVolumeHigh}
+                className="fa-width-auto"
+                size="lg"
+              />
+            </SoundButton>
             <ResetButton type="button" onClick={handleReset} aria-label="Reset to entrance">
               <img src="/lamp.png" alt="" />
             </ResetButton>

@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { KIOSK_PAN_SEC, smootherstep, stepFlight } from './cameraMotion'
+import { introUnlockSettlesCamera, KIOSK_PAN_SEC, smootherstep, stepFlight } from './cameraMotion'
 import { CAM, isWallPov, resolvePov } from './space'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useLayoutEffect, useMemo, useRef } from 'react'
@@ -65,6 +65,10 @@ export function CameraRig({ pov, kioskZoom = 'close', onArrive, locked = false, 
       lastPov.current = povNow
       panOn.current = false
       if (busyRef) busyRef.current = false
+      return
+    }
+    if (introUnlockSettlesCamera(wasLocked.current)) {
+      panOn.current = false
       return
     }
     arrivedFor.current = null
@@ -139,12 +143,6 @@ export function CameraRig({ pov, kioskZoom = 'close', onArrive, locked = false, 
     }
     if (busyRef) busyRef.current = true
 
-    // Intro handoff — seed look so nothing pops
-    if (wasLocked.current) {
-      look.current.set(...shot.lookAt)
-      wasLocked.current = false
-    }
-
     goalPos.set(...shot.position)
     goalLook.set(...shot.lookAt)
 
@@ -159,6 +157,14 @@ export function CameraRig({ pov, kioskZoom = 'close', onArrive, locked = false, 
       panOn.current = false
       if (busyRef) busyRef.current = false
       onArrive?.(pov)
+    }
+
+    // Intro handoff — WindCard parked the rig; skip pan / wall-return easing.
+    if (introUnlockSettlesCamera(wasLocked.current)) {
+      look.current.set(...shot.lookAt)
+      wasLocked.current = false
+      settle()
+      return
     }
 
     if (reducedMotion) {

@@ -21,3 +21,8 @@ export function stepFlight(t, dt, duration) {
   const dur = duration > 0 ? duration : KIOSK_PAN_SEC
   return Math.min(1, (Number(t) || 0) + step / dur)
 }
+
+/** WindCard already parked the camera; the first unlocked frame must not pan. */
+export function introUnlockSettlesCamera(wasLocked) {
+  return Boolean(wasLocked)
+}

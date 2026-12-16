@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { KIOSK_PAN_SEC, smootherstep, stepFlight } from './cameraMotion.js'
+import { introUnlockSettlesCamera, KIOSK_PAN_SEC, smootherstep, stepFlight } from './cameraMotion.js'
 
 test('kiosk side pan is a short ease-in-out that ends on the clock', () => {
   assert.ok(KIOSK_PAN_SEC >= 0.6 && KIOSK_PAN_SEC <= 0.9)
@@ -29,4 +29,9 @@ test('one long frame cannot skip the kiosk pan', () => {
   const jumped = stepFlight(0, 1, KIOSK_PAN_SEC)
   assert.ok(jumped < 0.2)
   assert.ok(jumped > 0)
+})
+
+test('intro unlock settles instead of starting a kiosk pan', () => {
+  assert.equal(introUnlockSettlesCamera(true), true)
+  assert.equal(introUnlockSettlesCamera(false), false)
 })

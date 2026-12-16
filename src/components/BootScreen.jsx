@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import styled, { keyframes, css } from 'styled-components'
 import { font, station } from '../styles/theme'
-import { BOOT_PLAY_MS } from '../lib/bootGate'
+import {
+  BOOT_PLAY_MS,
+  advanceBootProgress,
+  bootOutlineEase,
+} from '../lib/bootGate'
 import { SUBWAY_LINES } from '../lib/subwayLines'
 
 const fadeOut = keyframes`
@@ -133,6 +137,7 @@ function mixYellow(t) {
 
 export default function BootScreen({ leaving = false }) {
   const glowRef = useRef(null)
+  const progressRef = useRef(0)
   const [reduced] = useState(() => (
     typeof window !== 'undefined'
     && window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -159,27 +164,34 @@ export default function BootScreen({ leaving = false }) {
     const node = glowRef.current
     if (!node) return undefined
     const { len } = frame
-    node.style.strokeDasharray = `${len} ${len}`
-    const paint = (p) => {
-      const u = Math.min(1, Math.max(0, p))
-      node.style.strokeDashoffset = String(len * (1 - u))
-      node.setAttribute('stroke', mixYellow(0.35 + u * 0.65))
-      node.style.filter = `drop-shadow(0 0 ${2 + u * 3}px rgba(252, 204, 10, ${0.35 + u * 0.6}))`
+    const paint = (u) => {
+      const t = Math.min(1, Math.max(0, u))
+      node.style.strokeDasharray = `${len} ${len}`
+      node.style.strokeDashoffset = String(len * (1 - t))
+      node.setAttribute('stroke', mixYellow(0.35 + t * 0.65))
+      node.style.filter = `drop-shadow(0 0 ${2 + t * 3}px rgba(252, 204, 10, ${0.35 + t * 0.6}))`
     }
-    if (reduced || leaving) {
+    if (reduced) {
+      progressRef.current = 1
       paint(1)
       return undefined
     }
-    const t0 = performance.now()
+    let last = performance.now()
     let raf = 0
     const tick = (now) => {
-      const p = Math.min(1, (now - t0) / BOOT_PLAY_MS)
-      paint(1 - (1 - p) ** 2)
-      if (p < 1) raf = requestAnimationFrame(tick)
+      progressRef.current = advanceBootProgress(
+        progressRef.current,
+        now - last,
+        BOOT_PLAY_MS,
+      )
+      last = now
+      paint(bootOutlineEase(progressRef.current))
+      if (progressRef.current < 1) raf = requestAnimationFrame(tick)
     }
+    paint(bootOutlineEase(progressRef.current))
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [frame, leaving, reduced])
+  }, [frame, reduced])
 
   return (
     <Root
@@ -212,12 +224,10 @@ export default function BootScreen({ leaving = false }) {
             ref={glowRef}
             d={frame.d}
             fill="none"
-            stroke={reduced || leaving ? BRIGHT : DIM}
+            stroke={reduced ? BRIGHT : DIM}
             strokeWidth="2.5"
             strokeLinecap="round"
             strokeLinejoin="round"
-            strokeDasharray={`${frame.len} ${frame.len}`}
-            strokeDashoffset={reduced || leaving ? 0 : frame.len}
             filter="url(#boot-neon)"
           />
         </Outline>

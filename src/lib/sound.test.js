@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict'
+import { describe, it } from 'node:test'
+import {
+  SOUND_STORAGE_KEY,
+  CUE_PEAK_GAIN,
+  canPlaySound,
+  masterGainLevel,
+  measureCuePeak,
+  parseMutedStorage,
+  _resetSoundStateForTests,
+  getSoundMuted,
+  setSoundMuted,
+} from './sound.js'
+
+describe('parseMutedStorage', () => {
+  it('reads explicit mute flags', () => {
+    assert.equal(parseMutedStorage('1'), true)
+    assert.equal(parseMutedStorage('0'), false)
+    assert.equal(parseMutedStorage('true'), true)
+    assert.equal(parseMutedStorage('false'), false)
+    assert.equal(parseMutedStorage(null), null)
+    assert.equal(parseMutedStorage(''), null)
+  })
+})
+
+describe('canPlaySound', () => {
+  it('requires unlock and allows only when not muted, hidden, or ducked', () => {
+    assert.equal(canPlaySound({ unlocked: false, muted: false }), false)
+    assert.equal(canPlaySound({ unlocked: true, muted: true }), false)
+    assert.equal(canPlaySound({ unlocked: true, muted: false, tabHidden: true }), false)
+    assert.equal(canPlaySound({ unlocked: true, muted: false, ducked: true }), false)
+    assert.equal(canPlaySound({ unlocked: true, muted: false }), true)
+  })
+})
+
+describe('masterGainLevel', () => {
+  it('drops to zero when the tab is hidden', () => {
+    assert.equal(masterGainLevel({ tabHidden: true }), 0)
+    assert.ok(masterGainLevel({ ducked: true }) < masterGainLevel({}))
+  })
+})
+
+describe('mix loudness targets', () => {
+  it('keeps estimated peaks in an audible range at normal master', () => {
+    const master = masterGainLevel()
+    const estUi = CUE_PEAK_GAIN.ui * master
+    const estBoard = CUE_PEAK_GAIN.board * master
+    assert.ok(estUi > 0.06, `ui too quiet: ${estUi}`)
+    assert.ok(estBoard > 0.1, `board too quiet: ${estBoard}`)
+    assert.ok(CUE_PEAK_GAIN.boot * master > 0.08)
+  })
+})
+
+describe('measureCuePeak', () => {
+  it('renders offline peaks when Web Audio is available', async () => {
+    const peak = await measureCuePeak('ui')
+    if (peak == null) return
+    assert.ok(peak > 0.02, `ui peak ${peak}`)
+    const board = await measureCuePeak('board')
+    assert.ok(board > 0.03, `board peak ${board}`)
+  })
+})
+
+describe('mute persistence api', () => {
+  it('round-trips through get/set', () => {
+    _resetSoundStateForTests()
+    setSoundMuted(true)
+    assert.equal(getSoundMuted(), true)
+    setSoundMuted(false)
+    assert.equal(getSoundMuted(), false)
+    assert.equal(SOUND_STORAGE_KEY, 'metrotapes.soundMuted')
+  })
+})

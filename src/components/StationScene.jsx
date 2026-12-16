@@ -22,6 +22,7 @@ import { useGfx } from '../lib/useGfx'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useStationMaps } from '../station/textures'
 import { wallBoardList } from '../station/boards'
+import { playBoardSelect, playUiClick } from '../lib/sound'
 const StationBloom = lazy(() => import('./StationBloom'))
 
 const LazyVibeRat = lazy(() => import('../station/rat'))
@@ -288,6 +289,7 @@ export default function StationScene({
   const goBoard = useCallback((id) => {
     const to = `/${id}`
     if (pov === id) return
+    playBoardSelect()
     if (leaveRef?.current?.tryLeave?.(to)) return
     navigate(to)
   }, [navigate, leaveRef, pov])
@@ -315,12 +317,14 @@ export default function StationScene({
     setCamSettled(false)
     setKioskZoom(dir)
     if (pov !== 'kiosk') navigate('/')
+    playUiClick()
   }, [dimmed, pov, kioskZoom, navigate])
 
   const onEdgePan = useCallback((side, e) => {
     e.stopPropagation()
     // Already panned: lookAside ignores the click. Take the arrow's zoom.
     if (pov === 'kiosk' && isLandscapeZoom(kioskZoom)) {
+      playUiClick()
       setCamSettled(false)
       setKioskZoom(panCornerZoom(kioskZoom, side))
       return
@@ -513,6 +517,7 @@ export default function StationScene({
       if (!to) return
       event.preventDefault()
       event.stopPropagation()
+      playBoardSelect()
       if (leaveRef?.current?.tryLeave?.(to)) return
       navigate(to)
     }
@@ -708,6 +713,7 @@ export default function StationScene({
               type="button"
               aria-label="Look left"
               onClick={() => {
+                playUiClick()
                 setCamSettled(false)
                 setKioskZoom('left')
               }}
@@ -720,6 +726,7 @@ export default function StationScene({
               type="button"
               aria-label="Home"
               onClick={() => {
+                playUiClick()
                 setCamSettled(false)
                 setKioskZoom('close')
                 if (pov !== 'kiosk') navigate('/')
@@ -733,6 +740,7 @@ export default function StationScene({
               type="button"
               aria-label={isWallPov(pov) || kioskZoom === 'close' ? 'Zoom out' : 'Look right'}
               onClick={() => {
+                playUiClick()
                 if (isWallPov(pov)) {
                   setCamSettled(false)
                   setKioskZoom('left')

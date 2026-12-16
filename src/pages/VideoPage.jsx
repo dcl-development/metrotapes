@@ -6,10 +6,11 @@ import { isVideoId, loadVideoCatalog, youtubeThumb } from '../lib/videoCatalog'
 import {
   postYouTubeCommand,
   shouldArmVideoRequest,
+  shouldAutoPlayFeatured,
   videoEmbedMounted,
   youtubeEmbedSrc,
 } from '../lib/videoPlayer'
-import { playTapeSelect, setSoundDucked } from '../lib/sound'
+import { playPageTap, setSoundDucked } from '../lib/sound'
 import { font, route } from '../styles/theme'
 
 const GREEN = route.video
@@ -502,6 +503,7 @@ export default function VideoPage() {
   const [sessionId, setSessionId] = useState(null)
   const frameRef = useRef(null)
   const armedRequest = useRef('')
+  const autoFeaturedPlayed = useRef(false)
   videosRef.current = videos
 
   useEffect(() => {
@@ -547,12 +549,27 @@ export default function VideoPage() {
     scroller.current?.scrollTo({ top: 0, behavior: 'smooth' })
   }, [onVideo, requested, status])
 
+  useEffect(() => {
+    if (!shouldAutoPlayFeatured({
+      onPage: onVideo,
+      status,
+      featuredId,
+      requested,
+      autoPlayed: autoFeaturedPlayed.current,
+    })) return
+    autoFeaturedPlayed.current = true
+    setSessionId(featuredId)
+    setPlaying(true)
+    scroller.current?.scrollTo({ top: 0, behavior: 'smooth' })
+  }, [onVideo, status, featuredId, requested])
+
   // The wall keeps this page mounted after you leave. Drop the embed, the
   // queue selection, and the scroll position so nothing keeps playing behind
   // the kiosk. Pause on this page does not come through here.
   useEffect(() => {
     if (onVideo) return undefined
     armedRequest.current = ''
+    autoFeaturedPlayed.current = false
     setPlaying(false)
     setSessionId(null)
     setFeaturedId(null)
@@ -596,7 +613,7 @@ export default function VideoPage() {
   }
 
   const openClip = (videoId, autoplay = true, { fromQueue = false } = {}) => {
-    if (fromQueue) playTapeSelect()
+    if (fromQueue) playPageTap()
     setFeaturedId(videoId)
     if (!autoplay) {
       setPlaying(false)

@@ -13,7 +13,7 @@ import ImageModal from '../components/ImageModal'
 import OrnatePhotoFrame from '../components/OrnatePhotoFrame'
 import FrostNote from '../components/FrostNote'
 import { font } from '../styles/theme'
-import { playFilmTick, playShutterOpen } from '../lib/sound'
+import { playPageTap } from '../lib/sound'
 import { nextPhotoIndex, photoAutoplayAllowed, photoAutoplayGesture } from '../lib/stationFrame'
 
 const AUTO_MS = 3000
@@ -551,7 +551,7 @@ export default function PhotoPage({ active = true }) {
     if (!active || status !== 'ready' || photos.length < 1) return undefined
     if (featuredTickRef.current === featuredIndex) return undefined
     featuredTickRef.current = featuredIndex
-    playFilmTick()
+    playPageTap()
     return undefined
   }, [active, status, photos.length, featuredIndex])
 
@@ -653,7 +653,7 @@ export default function PhotoPage({ active = true }) {
     if (typeof index === 'number') setFeaturedIndex(index)
     setSelectedImage(photo)
     setIsModalOpen(true)
-    playShutterOpen()
+    playPageTap()
   }
 
   const rememberAspect = (index, img) => {

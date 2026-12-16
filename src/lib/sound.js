@@ -23,7 +23,7 @@ const MASTER_NORMAL = 0.72
 const MASTER_DUCK = 0.28
 const MASTER_TAB_HIDDEN = 0
 
-/** @typedef {'ui' | 'board' | 'glide' | 'boot' | 'muteTick' | 'metroTap' | 'crtZap' | 'filmTick' | 'shutterOpen' | 'shutterDismiss' | 'tapeSelect'} SoundId */
+/** @typedef {'ui' | 'board' | 'glide' | 'boot' | 'muteTick' | 'metroTap' | 'crtZap' | 'filmTick' | 'shutterOpen' | 'shutterDismiss' | 'tapeSelect' | 'signClang'} SoundId */
 
 /**
  * @param {string | null | undefined} raw
@@ -64,6 +64,7 @@ export const CUE_PEAK_GAIN = {
   shutterOpen: 0.14,
   shutterDismiss: 0.085,
   tapeSelect: 0.16,
+  signClang: 0.17,
 }
 
 export const FILM_TICK_MIN_MS = 58
@@ -550,6 +551,26 @@ function synth(id, mix = {}) {
       toneClick(t0, 145, g('tapeSelect') * 0.9, 0.055)
       toneClick(t0 + 0.02, 96, g('tapeSelect') * 0.55, 0.048)
       break
+    case 'signClang': {
+      const pitch = scale
+      const base = 360 * pitch
+      noiseBurst(t0, 0.028, { freq: 3100 * pitch, q: 2.1, gain: g('signClang') * 0.72 })
+      noiseBurst(t0 + 0.006, { freq: 2200 * pitch, q: 1.35, gain: g('signClang') * 0.38 })
+      ;[1, 1.37, 1.89, 2.62].forEach((ratio, i) => {
+        const dur = 0.11 + i * 0.038
+        const osc = ctx.createOscillator()
+        osc.type = i < 2 ? 'triangle' : 'sine'
+        osc.frequency.setValueAtTime(base * ratio, t0)
+        osc.frequency.exponentialRampToValueAtTime(base * ratio * 0.9, t0 + dur)
+        const gn = env(t0, 0.0015, dur, g('signClang') * (0.34 - i * 0.055), busNode)
+        osc.connect(gn)
+        osc.start(t0)
+        osc.stop(t0 + dur + 0.02)
+      })
+      noiseBurst(t0 + 0.016, 0.04, { freq: 5800, q: 0.95, gain: g('signClang') * 0.22 })
+      toneClick(t0 + 0.01, 1650 * pitch, g('signClang') * 0.18, 0.022)
+      break
+    }
     default:
       break
   }
@@ -605,6 +626,17 @@ export function playShutterOpen() { playSound('shutterOpen') }
 export function playShutterDismiss() { playSound('shutterDismiss') }
 
 export function playTapeSelect() { playSound('tapeSelect') }
+
+/** Hanging exit sign — hollow sheet metal on ceiling rods (pitch jitters per hit). */
+export function playSignClang() {
+  const jitter = 0.86 + Math.random() * 0.26
+  playSound('signClang', { gainScale: jitter })
+}
+
+/** Kiosk CRT top tap — shared with wall HTML nav and page controls. */
+export function playPageTap() {
+  playMetroTap()
+}
 
 /** @param {'depart' | 'arrive'} kind */
 export function playTrainPhaseCue(kind) {

@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { STAIR_N, STAIR_RUN, STAIR_X, STAIR_Z0, WALL_X, isWallPov } from './space'
 import { WALL_BEZEL, getWallFace } from '../lib/wallSize'
 import { applyCss3dCamera, css3dLayerLive, objectCssMatrix, wallHtmlScreenY } from './css3d'
+import { playSignClang } from '../lib/sound'
 import { lumaAsAlpha, makeLabelTexture, paintExitSign } from './textures'
 import { makeBoardLabel, wallBoardList } from './boards'
 import { useFrame, useLoader, useThree } from '@react-three/fiber'
@@ -86,6 +87,7 @@ export function Signage({ locked = false }) {
     kickDirX.current *= Math.random() > 0.3 ? -1 : 1
     kickVZ.current += kickDirZ.current * (0.65 + Math.random() * 0.45)
     kickVX.current += kickDirX.current * (0.6 + Math.random() * 0.5)
+    playSignClang()
   }
 
   return (

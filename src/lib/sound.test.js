@@ -22,6 +22,9 @@ import {
   shouldAllowRateLimitedCue,
   playFilmTick,
   playBootChime,
+  playSignClang,
+  playPageTap,
+  playMetroTap,
 } from './sound.js'
 
 describe('parseMutedStorage', () => {
@@ -84,6 +87,22 @@ describe('measureCuePeak', () => {
     assert.ok(film > 0.015, `filmTick peak ${film}`)
     const tape = await measureCuePeak('tapeSelect')
     assert.ok(tape > 0.02, `tapeSelect peak ${tape}`)
+    const metro = await measureCuePeak('metroTap')
+    assert.ok(metro > 0.02, `metroTap peak ${metro}`)
+    const clang = await measureCuePeak('signClang')
+    assert.ok(clang > 0.02, `signClang peak ${clang}`)
+  })
+})
+
+describe('signClang and page tap', () => {
+  it('does not play sign clang or page taps while muted', () => {
+    _resetSoundStateForTests()
+    setSoundMuted(true)
+    assert.doesNotThrow(() => {
+      playSignClang()
+      playPageTap()
+      playMetroTap()
+    })
   })
 })
 

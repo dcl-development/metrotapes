@@ -155,4 +155,43 @@ describe('css3d projection', () => {
       face.panelH,
     ), true)
   })
+
+  it('lines wall HTML up with the content opening on phone portrait', () => {
+    const width = 390
+    const height = 780
+    const face = setWallFace(layoutWallFace(width, height))
+    const camera = placeCamera(POVS.kioskWideLeftMobile, width, height)
+    const px = face.panelW / face.contentW
+
+    const screen = new THREE.Object3D()
+    screen.position.set(WALL_X + 0.04 + 0.038 + 0.004, face.boardY + face.contentY, WALL_BOARD_Z0)
+    screen.rotation.y = Math.PI / 2
+    screen.updateMatrixWorld(true)
+
+    const plane = new THREE.Object3D()
+    plane.position.set(WALL_X + 0.04 + 0.038, face.boardY + face.contentY, WALL_BOARD_Z0)
+    plane.rotation.y = Math.PI / 2
+    plane.updateMatrixWorld(true)
+    const gl = [
+      [-face.contentW / 2, face.contentH / 2],
+      [face.contentW / 2, face.contentH / 2],
+      [-face.contentW / 2, -face.contentH / 2],
+      [face.contentW / 2, -face.contentH / 2],
+    ].map(([x, y]) => plane.localToWorld(new THREE.Vector3(x, y, 0)).project(camera))
+
+    const proj = css3dProject(
+      screen.matrixWorld,
+      camera,
+      width,
+      height,
+      px,
+      face.panelW,
+      face.panelH,
+    )
+    assert.ok(proj)
+    proj.ndc.forEach((p, i) => {
+      const err = Math.hypot(p.x - gl[i].x, p.y - gl[i].y)
+      assert.ok(err < 0.02, `corner ${i} err ${err}`)
+    })
+  })
 })

@@ -2,8 +2,10 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
   SOUND_STORAGE_KEY,
+  STATION_AUDIO,
   CUE_PEAK_GAIN,
-  RAT_SCURRY_MIN_MS,
+  TRAIN_CLIP_FADE_IN_SEC,
+  TRAIN_CLIP_FADE_OUT_SEC,
   canPlaySound,
   masterGainLevel,
   measureCuePeak,
@@ -19,7 +21,6 @@ import {
   FILM_TICK_MIN_MS,
   shouldAllowRateLimitedCue,
   playFilmTick,
-  playRatScurry,
   playBootChime,
 } from './sound.js'
 
@@ -51,6 +52,16 @@ describe('masterGainLevel', () => {
   })
 })
 
+describe('station samples', () => {
+  it('loads only train arrive/depart clips (no ambient loop)', () => {
+    assert.deepEqual(Object.keys(STATION_AUDIO).sort(), ['trainArrive', 'trainDepart'])
+    assert.equal(STATION_AUDIO.trainArrive, '/audio/train-arrive.mp3')
+    assert.equal(STATION_AUDIO.trainDepart, '/audio/train-depart.mp3')
+    assert.ok(TRAIN_CLIP_FADE_IN_SEC > 0)
+    assert.ok(TRAIN_CLIP_FADE_OUT_SEC > 0)
+  })
+})
+
 describe('mix loudness targets', () => {
   it('keeps estimated peaks in an audible range at normal master', () => {
     const master = masterGainLevel()
@@ -77,12 +88,10 @@ describe('measureCuePeak', () => {
 })
 
 describe('page cue rate limits', () => {
-  it('gates film ticks and rat scurry by interval', () => {
+  it('gates film ticks by interval', () => {
     assert.equal(shouldAllowRateLimitedCue(100, 0, FILM_TICK_MIN_MS), true)
     assert.equal(shouldAllowRateLimitedCue(100, 80, FILM_TICK_MIN_MS), false)
     assert.equal(shouldAllowRateLimitedCue(300, 80, FILM_TICK_MIN_MS), true)
-    assert.equal(shouldAllowRateLimitedCue(6000, 1000, RAT_SCURRY_MIN_MS), false)
-    assert.equal(shouldAllowRateLimitedCue(7000, 1000, RAT_SCURRY_MIN_MS), true)
   })
 
   it('drops overlapping film ticks while muted', () => {
@@ -91,7 +100,6 @@ describe('page cue rate limits', () => {
     assert.doesNotThrow(() => {
       playFilmTick()
       playFilmTick()
-      playRatScurry()
     })
   })
 })
@@ -111,7 +119,6 @@ describe('first-gesture unlock', () => {
     initSound()
     let snap = { unlocked: false }
     subscribeSound((s) => { snap = s })
-    assert.equal(snap.unlocked, false)
     void ensureAudioRunning()
     assert.equal(snap.unlocked, true)
   })

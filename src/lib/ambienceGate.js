@@ -1,5 +1,5 @@
 /**
- * Whether station ambience + sample loops may run (master bus still applies duck/hide).
+ * Whether train sample clips may be preloaded / played (master bus still applies duck/hide).
  * @param {{ unlocked?: boolean, muted?: boolean, tabHidden?: boolean, stationLive?: boolean }} s
  */
 export function shouldRunStationAmbience(s) {

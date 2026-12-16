@@ -1,5 +1,5 @@
 /**
- * Procedural Web Audio + lazy station samples (public/audio). Unlocks on first gesture.
+ * Procedural Web Audio + lazy train samples (public/audio). Unlocks on first gesture.
  */
 
 import { canPlayStationSfx, shouldRunStationAmbience } from './ambienceGate.js'
@@ -7,20 +7,23 @@ import { canPlayStationSfx, shouldRunStationAmbience } from './ambienceGate.js'
 export const SOUND_STORAGE_KEY = 'metrotapes.soundMuted'
 
 export const STATION_AUDIO = {
-  ambient: '/audio/station-ambient.mp3',
   trainDepart: '/audio/train-depart.mp3',
   trainArrive: '/audio/train-arrive.mp3',
 }
 
-const AMBIENCE_LEVEL = 0.38
+export const TRAIN_CLIP_FADE_IN_SEC = 0.1
+export const TRAIN_CLIP_FADE_OUT_SEC = 0.22
+
 const TRAIN_BED_LEVEL = 0.72
+const TRAIN_ARRIVE_PEAK = 0.58
+const TRAIN_DEPART_PEAK = 0.82
 
 /** Audible on laptop speakers; still warm via bus EQ, not harsh. */
 const MASTER_NORMAL = 0.72
 const MASTER_DUCK = 0.28
 const MASTER_TAB_HIDDEN = 0
 
-/** @typedef {'ui' | 'board' | 'glide' | 'boot' | 'muteTick' | 'metroTap' | 'crtZap' | 'rat' | 'filmTick' | 'shutterOpen' | 'shutterDismiss' | 'tapeSelect'} SoundId */
+/** @typedef {'ui' | 'board' | 'glide' | 'boot' | 'muteTick' | 'metroTap' | 'crtZap' | 'filmTick' | 'shutterOpen' | 'shutterDismiss' | 'tapeSelect'} SoundId */
 
 /**
  * @param {string | null | undefined} raw
@@ -57,7 +60,6 @@ export const CUE_PEAK_GAIN = {
   muteTick: 0.12,
   metroTap: 0.16,
   crtZap: 0.14,
-  rat: 0.09,
   filmTick: 0.1,
   shutterOpen: 0.14,
   shutterDismiss: 0.085,
@@ -65,7 +67,6 @@ export const CUE_PEAK_GAIN = {
 }
 
 export const FILM_TICK_MIN_MS = 58
-export const RAT_SCURRY_MIN_MS = 5200
 
 /**
  * @param {number} nowMs
@@ -91,14 +92,13 @@ let resumeChain = Promise.resolve()
 
 let sampleBuffers = /** @type {Record<string, AudioBuffer | null>} */ ({})
 let sampleLoad = null
-let ambientSrc = null
-let ambientGain = null
 let trainBedGain = null
 /** @type {AudioBufferSourceNode | null} */
 let trainOneShot = null
+/** @type {GainNode | null} */
+let trainOneShotGain = null
 let stationLive = true
 let stationAudioBound = false
-let lastRatAt = 0
 let lastFilmTickAt = 0
 let notifying = false
 let notifyAgain = false
@@ -152,9 +152,6 @@ function ensureSampleBuffers() {
     loaded.forEach(([key, buf]) => {
       sampleBuffers[key] = buf
     })
-    if (stationAudioBound) {
-      syncStationAudio({ muted, unlocked, tabHidden, ducked })
-    }
   })()
   return sampleLoad
 }
@@ -164,32 +161,24 @@ function fadeGain(node, target, tau = 0.08) {
   node.gain.setTargetAtTime(target, ctx.currentTime, tau)
 }
 
-function stopAmbientLoop() {
-  if (ambientSrc) {
-    try { ambientSrc.stop() } catch { /* already stopped */ }
-    ambientSrc.disconnect()
-    ambientSrc = null
-  }
-}
-
-function startAmbientLoop() {
-  const c = getContext()
-  const buf = sampleBuffers.ambient
-  if (!c || !buf || !ambientGain) return
-  stopAmbientLoop()
-  ambientSrc = c.createBufferSource()
-  ambientSrc.buffer = buf
-  ambientSrc.loop = true
-  ambientSrc.connect(ambientGain)
-  ambientSrc.start()
-  fadeGain(ambientGain, AMBIENCE_LEVEL)
-}
-
 function stopTrainOneShot() {
-  if (!trainOneShot) return
-  try { trainOneShot.stop() } catch { /* ignore */ }
-  trainOneShot.disconnect()
+  if (!trainOneShot || !ctx) return
+  const src = trainOneShot
+  const clipGain = trainOneShotGain
   trainOneShot = null
+  trainOneShotGain = null
+  const t = ctx.currentTime
+  if (clipGain) {
+    clipGain.gain.cancelScheduledValues(t)
+    clipGain.gain.setTargetAtTime(0.0001, t, 0.05)
+  }
+  const stopAt = t + 0.18
+  try { src.stop(stopAt) } catch { /* already stopped */ }
+  src.onended = () => {
+    try { src.disconnect() } catch { /* ignore */ }
+    try { clipGain?.disconnect() } catch { /* ignore */ }
+    fadeGain(trainBedGain, 0, 0.12)
+  }
 }
 
 /**
@@ -202,16 +191,32 @@ function playTrainOneShot(kind) {
   if (!c || !buf || !trainBedGain) return
   if (!canPlayStationSfx({ unlocked, muted, tabHidden, ducked })) return
   stopTrainOneShot()
-  trainOneShot = c.createBufferSource()
-  trainOneShot.buffer = buf
-  const g = c.createGain()
-  g.gain.value = kind === 'arrive' ? 0.55 : 0.85
-  trainOneShot.connect(g)
-  g.connect(trainBedGain)
-  trainOneShot.start()
-  fadeGain(trainBedGain, TRAIN_BED_LEVEL, 0.05)
-  trainOneShot.onended = () => {
+
+  const peak = kind === 'arrive' ? TRAIN_ARRIVE_PEAK : TRAIN_DEPART_PEAK
+  const t0 = c.currentTime + 0.01
+  const dur = buf.duration
+  const fadeIn = TRAIN_CLIP_FADE_IN_SEC
+  const fadeOut = TRAIN_CLIP_FADE_OUT_SEC
+
+  const src = c.createBufferSource()
+  src.buffer = buf
+  const clipGain = c.createGain()
+  clipGain.gain.setValueAtTime(0.0001, t0)
+  clipGain.gain.exponentialRampToValueAtTime(Math.max(peak, 0.0002), t0 + fadeIn)
+  const fadeOutStart = t0 + Math.max(fadeIn + 0.08, dur - fadeOut)
+  clipGain.gain.setValueAtTime(peak, fadeOutStart)
+  clipGain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur)
+
+  src.connect(clipGain)
+  clipGain.connect(trainBedGain)
+  fadeGain(trainBedGain, TRAIN_BED_LEVEL, 0.04)
+  src.start(t0)
+  trainOneShot = src
+  trainOneShotGain = clipGain
+  src.onended = () => {
     trainOneShot = null
+    trainOneShotGain = null
+    fadeGain(trainBedGain, 0, 0.2)
   }
 }
 
@@ -224,28 +229,17 @@ function syncStationAudio(snap) {
     stationLive,
   })
   if (!live) {
-    stopAmbientLoop()
-    fadeGain(ambientGain, 0, 0.06)
-    fadeGain(trainBedGain, 0, 0.06)
     stopTrainOneShot()
+    fadeGain(trainBedGain, 0, 0.06)
     return
   }
   void resumeRunningContext().then((running) => {
     if (!running) return
     return ensureSampleBuffers()
-  }).then(() => {
-    if (!shouldRunStationAmbience({
-      unlocked,
-      muted,
-      tabHidden,
-      stationLive,
-    })) return
-    if (!ambientSrc && sampleBuffers.ambient) startAmbientLoop()
-    else fadeGain(ambientGain, AMBIENCE_LEVEL)
   })
 }
 
-/** Pause ambience when the 3D station is not shown (e.g. flat home). */
+/** Pause train samples when the 3D station is not shown (e.g. flat home). */
 export function setStationAudioLive(live) {
   stationLive = Boolean(live)
   notify()
@@ -293,11 +287,8 @@ function getContext() {
     master.connect(ctx.destination)
     // Store entry for synth — oscillators connect to warmth
     bus._warmthIn = warmth
-    ambientGain = ctx.createGain()
-    ambientGain.gain.value = 0
     trainBedGain = ctx.createGain()
     trainBedGain.gain.value = 0
-    ambientGain.connect(warmth)
     trainBedGain.connect(warmth)
     applyMasterGain()
     master.gain.setValueAtTime(masterGainLevel({ ducked, tabHidden }), ctx.currentTime)
@@ -516,8 +507,8 @@ function synth(id, mix = {}) {
       osc.type = 'sine'
       osc.frequency.setValueAtTime(160, t0)
       osc.frequency.exponentialRampToValueAtTime(78, t0 + dur)
-      const g = env(t0, 0.035, dur, CUE_PEAK_GAIN.glide, busNode)
-      osc.connect(g)
+      const gn = env(t0, 0.035, dur, CUE_PEAK_GAIN.glide, busNode)
+      osc.connect(gn)
       osc.start(t0)
       osc.stop(t0 + dur + 0.02)
       break
@@ -539,11 +530,6 @@ function synth(id, mix = {}) {
       noiseBurst(t0, 0.14, { freq: 520, q: 0.55, gain: CUE_PEAK_GAIN.crtZap * 0.75 })
       noiseBurst(t0 + 0.03, 0.09, { freq: 2200, q: 0.9, gain: CUE_PEAK_GAIN.crtZap * 0.45 })
       toneClick(t0 + 0.05, 95, CUE_PEAK_GAIN.crtZap * 0.5, 0.08)
-      break
-    case 'rat':
-      noiseBurst(t0, 0.05, { freq: 2400, q: 1.4, gain: g('rat') * 0.4 })
-      toneClick(t0, 920, g('rat') * 0.35, 0.035)
-      toneClick(t0 + 0.022, 610, g('rat') * 0.3, 0.04)
       break
     case 'filmTick':
       noiseBurst(t0, 0.022, { freq: 2100, q: 1.35, gain: g('filmTick') * 0.42 })
@@ -607,14 +593,6 @@ export function playMuteTick() { playSound('muteTick', { force: true }) }
 export function playMetroTap() { playSound('metroTap') }
 export function playCrtZap() { playSound('crtZap') }
 
-/** Rate-limited scurry when the rat darts (visual run only; not a loop). */
-export function playRatScurry() {
-  const t = typeof performance !== 'undefined' ? performance.now() : Date.now()
-  if (!shouldAllowRateLimitedCue(t, lastRatAt, RAT_SCURRY_MIN_MS)) return
-  lastRatAt = t
-  playSound('rat')
-}
-
 /** Filmstrip / gallery index step — throttled for fast scroll. */
 export function playFilmTick() {
   const t = typeof performance !== 'undefined' ? performance.now() : Date.now()
@@ -630,15 +608,8 @@ export function playTapeSelect() { playSound('tapeSelect') }
 
 /** @param {'depart' | 'arrive'} kind */
 export function playTrainPhaseCue(kind) {
-  if (!unlocked || muted || tabHidden) return
+  if (!canPlayStationSfx({ unlocked, muted, tabHidden, ducked })) return
   void ensureSampleBuffers().then(() => playTrainOneShot(kind))
-}
-
-/** @param {number} gain01 */
-export function setTrainMotionBed(gain01) {
-  if (!trainBedGain || !ctx) return
-  const level = TRAIN_BED_LEVEL * Math.min(1, Math.max(0, gain01))
-  fadeGain(trainBedGain, level, 0.1)
 }
 
 /**
@@ -684,13 +655,13 @@ export async function measureCuePeak(id, seconds = 0.5) {
 /** @internal test-only reset */
 export function _resetSoundStateForTests() {
   listeners.clear()
-  stopAmbientLoop()
   stopTrainOneShot()
+  trainOneShot = null
   ctx = null
   bus = null
   master = null
-  ambientGain = null
   trainBedGain = null
+  trainOneShotGain = null
   sampleBuffers = {}
   sampleLoad = null
   unlocked = false
@@ -701,7 +672,6 @@ export function _resetSoundStateForTests() {
   prefsLoaded = false
   stationAudioBound = false
   stationLive = true
-  lastRatAt = 0
   lastFilmTickAt = 0
   notifying = false
   notifyAgain = false

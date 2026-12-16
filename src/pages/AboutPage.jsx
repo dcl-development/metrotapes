@@ -6,6 +6,7 @@ import { imageAlt } from '../lib/sanity'
 import { imageSrcSet, imageUrl } from '../lib/sanityImage'
 import { PortableText } from '@portabletext/react'
 import FrostNote from '../components/FrostNote'
+import LineBounceField from '../components/LineBounceField'
 import { font, route } from '../styles/theme'
 
 const BROWN = route.about
@@ -29,6 +30,16 @@ const Container = styled.div`
 const Shell = styled.div`
   max-width: 780px;
   margin: 0 auto;
+`
+
+const BulletBand = styled.div`
+  position: relative;
+  height: 42px;
+  margin: 0 0 1.1rem;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgba(153, 102, 51, 0.14);
+  border: 1px solid rgba(153, 102, 51, 0.24);
 `
 
 const Title = styled.h1`
@@ -189,6 +200,9 @@ export default function AboutPage() {
       {status === 'error' && <FrostNote>Could not load about info.</FrostNote>}
       {status === 'ready' && aboutContent ? (
         <Shell>
+          <BulletBand aria-label="Subway line bullets">
+            <LineBounceField size={14} speed={1.08} pageSfx />
+          </BulletBand>
           <Title>{aboutContent.title}</Title>
           <Top>
             {photo2 ? (

@@ -1,4 +1,5 @@
 import { useEffect, useCallback } from 'react'
+import { playShutterDismiss, playShutterOpen } from '../lib/sound'
 import styled from 'styled-components'
 import { imageAlt, urlFor } from '../lib/sanity'
 import { cushy } from '../styles/theme'
@@ -91,6 +92,11 @@ const NavButton = styled(Button)`
 `
 
 export default function ImageModal({ isOpen, onClose, currentImage, mediaItems }) {
+    const dismiss = useCallback(() => {
+        playShutterDismiss()
+        onClose()
+    }, [onClose])
+
     const currentIndex = mediaItems?.findIndex(item =>
         item.type === 'image' && item.image?.asset?._ref === currentImage?.asset?._ref
     ) ?? -1
@@ -103,6 +109,7 @@ export default function ImageModal({ isOpen, onClose, currentImage, mediaItems }
         } while (newIndex !== currentIndex && mediaItems[newIndex].type !== 'image')
 
         if (newIndex !== currentIndex && mediaItems[newIndex].type === 'image') {
+            playShutterOpen()
             onClose(mediaItems[newIndex].image)
         }
     }, [currentIndex, mediaItems, onClose])
@@ -115,6 +122,7 @@ export default function ImageModal({ isOpen, onClose, currentImage, mediaItems }
         } while (newIndex !== currentIndex && mediaItems[newIndex].type !== 'image')
 
         if (newIndex !== currentIndex && mediaItems[newIndex].type === 'image') {
+            playShutterOpen()
             onClose(mediaItems[newIndex].image)
         }
     }, [currentIndex, mediaItems, onClose])
@@ -124,7 +132,7 @@ export default function ImageModal({ isOpen, onClose, currentImage, mediaItems }
 
         switch (e.key) {
             case 'Escape':
-                onClose()
+                dismiss()
                 break
             case 'ArrowLeft':
                 handlePrevious()
@@ -135,7 +143,7 @@ export default function ImageModal({ isOpen, onClose, currentImage, mediaItems }
             default:
                 break
         }
-    }, [isOpen, onClose, handlePrevious, handleNext])
+    }, [isOpen, dismiss, handlePrevious, handleNext])
 
     useEffect(() => {
         window.addEventListener('keydown', handleKeyDown)
@@ -144,13 +152,13 @@ export default function ImageModal({ isOpen, onClose, currentImage, mediaItems }
 
     const handleOverlayClick = (e) => {
         if (e.target === e.currentTarget) {
-            onClose()
+            dismiss()
         }
     }
 
     const handleCloseClick = (e) => {
         e.stopPropagation()
-        onClose()
+        dismiss()
     }
 
     if (!currentImage || !mediaItems) return null

@@ -13,6 +13,7 @@ import ImageModal from '../components/ImageModal'
 import OrnatePhotoFrame from '../components/OrnatePhotoFrame'
 import FrostNote from '../components/FrostNote'
 import { font } from '../styles/theme'
+import { playFilmTick, playShutterOpen } from '../lib/sound'
 import { nextPhotoIndex, photoAutoplayAllowed, photoAutoplayGesture } from '../lib/stationFrame'
 
 const AUTO_MS = 3000
@@ -501,6 +502,7 @@ export default function PhotoPage({ active = true }) {
   const [aspect, setAspect] = useState(4 / 3)
   const [layers, setLayers] = useState([{ key: 0, index: 0, show: true }])
   const layerKey = useRef(0)
+  const featuredTickRef = useRef(0)
   const aspects = useRef({})
   const advanceTimer = useRef(0)
   const downRef = useRef(0)
@@ -544,6 +546,14 @@ export default function PhotoPage({ active = true }) {
     })
     return () => { alive = false }
   }, [])
+
+  useEffect(() => {
+    if (!active || status !== 'ready' || photos.length < 1) return undefined
+    if (featuredTickRef.current === featuredIndex) return undefined
+    featuredTickRef.current = featuredIndex
+    playFilmTick()
+    return undefined
+  }, [active, status, photos.length, featuredIndex])
 
   useEffect(() => {
     setLayers((prev) => {
@@ -643,6 +653,7 @@ export default function PhotoPage({ active = true }) {
     if (typeof index === 'number') setFeaturedIndex(index)
     setSelectedImage(photo)
     setIsModalOpen(true)
+    playShutterOpen()
   }
 
   const rememberAspect = (index, img) => {

@@ -4,8 +4,9 @@
 
 export const SOUND_STORAGE_KEY = 'metrotapes.soundMuted'
 
-const MASTER_NORMAL = 0.38
-const MASTER_DUCK = 0.12
+/** Audible on laptop speakers; still warm via bus EQ, not harsh. */
+const MASTER_NORMAL = 0.72
+const MASTER_DUCK = 0.28
 const MASTER_TAB_HIDDEN = 0
 
 /** @typedef {'ui' | 'board' | 'glide' | 'boot' | 'muteTick'} SoundId */
@@ -36,6 +37,15 @@ export function masterGainLevel({ ducked = false, tabHidden = false } = {}) {
   return MASTER_NORMAL
 }
 
+/** Peak envelope targets used in synthesis (for tests / tuning). */
+export const CUE_PEAK_GAIN = {
+  ui: 0.14,
+  board: 0.22,
+  glide: 0.1,
+  boot: 0.18,
+  muteTick: 0.12,
+}
+
 const listeners = new Set()
 
 let ctx = null
@@ -47,6 +57,7 @@ let tabHidden = typeof document !== 'undefined' ? document.hidden : false
 let ducked = false
 let bound = false
 let prefsLoaded = false
+let resumeChain = Promise.resolve()
 
 function notify() {
   const snap = { muted, unlocked, tabHidden, ducked }
@@ -82,19 +93,31 @@ function getContext() {
     master = ctx.createGain()
     bus = ctx.createBiquadFilter()
     bus.type = 'lowpass'
-    bus.frequency.value = 3800
-    bus.Q.value = 0.65
+    bus.frequency.value = 6800
+    bus.Q.value = 0.55
+    const warmth = ctx.createBiquadFilter()
+    warmth.type = 'highshelf'
+    warmth.frequency.value = 3200
+    warmth.gain.value = -2.5
+    warmth.connect(bus)
     bus.connect(master)
     master.connect(ctx.destination)
+    // Store entry for synth — oscillators connect to warmth
+    bus._warmthIn = warmth
     applyMasterGain()
+    master.gain.setValueAtTime(masterGainLevel({ ducked, tabHidden }), ctx.currentTime)
   }
   return ctx
 }
 
+function synthBus() {
+  return bus?._warmthIn ?? bus
+}
+
 function applyMasterGain() {
-  if (!master) return
+  if (!master || !ctx) return
   const level = masterGainLevel({ ducked, tabHidden })
-  master.gain.setTargetAtTime(level, ctx?.currentTime ?? 0, 0.04)
+  master.gain.setTargetAtTime(level, ctx.currentTime, 0.02)
 }
 
 function scheduleSuspend() {
@@ -107,24 +130,41 @@ function scheduleSuspend() {
   applyMasterGain()
 }
 
-async function unlockFromGesture() {
+function markUnlockedFromGesture() {
   loadPrefs()
-  const c = getContext()
-  if (!c) return
-  try {
-    if (c.state === 'suspended') await c.resume()
-  } catch {
-    return
-  }
   const first = !unlocked
   unlocked = true
-  if (first && parseMutedStorage(
-    typeof localStorage !== 'undefined' ? localStorage.getItem(SOUND_STORAGE_KEY) : null,
-  ) == null) {
-    muted = false
-    persistMuted()
+  if (first && typeof localStorage !== 'undefined') {
+    const stored = parseMutedStorage(localStorage.getItem(SOUND_STORAGE_KEY))
+    if (stored == null) {
+      muted = false
+      persistMuted()
+    }
   }
   notify()
+}
+
+/**
+ * Resume (or create) the context. Call from gesture handlers / playSound.
+ * Marks unlocked synchronously so a same-gesture click is not dropped.
+ */
+export function ensureAudioRunning() {
+  markUnlockedFromGesture()
+  const c = getContext()
+  if (!c || c.state === 'closed') return resumeChain.then(() => null)
+  resumeChain = resumeChain.then(async () => {
+    try {
+      if (c.state === 'suspended') await c.resume()
+    } catch {
+      return null
+    }
+    return c.state === 'running' ? c : null
+  })
+  return resumeChain
+}
+
+async function unlockFromGesture() {
+  await ensureAudioRunning()
 }
 
 function onVisibility() {
@@ -138,7 +178,7 @@ function bindGestures() {
   if (bound || typeof window === 'undefined') return
   bound = true
   loadPrefs()
-  const unlock = () => { unlockFromGesture() }
+  const unlock = () => { void unlockFromGesture() }
   window.addEventListener('pointerdown', unlock, { capture: true, passive: true })
   window.addEventListener('keydown', unlock, { capture: true, passive: true })
   document.addEventListener('visibilitychange', onVisibility)
@@ -207,7 +247,7 @@ function noiseBurst(t0, dur, { freq = 900, q = 1.2, gain = 0.08 } = {}) {
   bp.type = 'bandpass'
   bp.frequency.value = freq
   bp.Q.value = q
-  const g = env(t0, 0.004, dur, gain, bus)
+  const g = env(t0, 0.004, dur, gain, synthBus())
   src.connect(bp)
   bp.connect(g)
   src.start(t0)
@@ -219,7 +259,7 @@ function toneClick(t0, freq, gain = 0.06, dur = 0.06) {
   osc.type = 'triangle'
   osc.frequency.setValueAtTime(freq, t0)
   osc.frequency.exponentialRampToValueAtTime(freq * 0.55, t0 + dur)
-  const g = env(t0, 0.002, dur, gain, bus)
+  const g = env(t0, 0.002, dur, gain, synthBus())
   osc.connect(g)
   osc.start(t0)
   osc.stop(t0 + dur + 0.02)
@@ -227,36 +267,37 @@ function toneClick(t0, freq, gain = 0.06, dur = 0.06) {
 
 function synth(id) {
   const t0 = now() + 0.005
+  const busNode = synthBus()
   switch (id) {
     case 'ui':
-      noiseBurst(t0, 0.035, { freq: 1200, q: 0.9, gain: 0.045 })
-      toneClick(t0, 180, 0.035, 0.04)
+      noiseBurst(t0, 0.04, { freq: 1400, q: 0.85, gain: CUE_PEAK_GAIN.ui * 0.55 })
+      toneClick(t0, 220, CUE_PEAK_GAIN.ui, 0.045)
       break
     case 'board':
-      noiseBurst(t0, 0.07, { freq: 320, q: 0.75, gain: 0.09 })
-      toneClick(t0, 95, 0.07, 0.09)
-      toneClick(t0 + 0.012, 62, 0.05, 0.07)
+      noiseBurst(t0, 0.08, { freq: 380, q: 0.7, gain: CUE_PEAK_GAIN.board * 0.65 })
+      toneClick(t0, 110, CUE_PEAK_GAIN.board * 0.85, 0.1)
+      toneClick(t0 + 0.014, 72, CUE_PEAK_GAIN.board * 0.55, 0.085)
       break
     case 'glide': {
-      const dur = 0.22
-      noiseBurst(t0, dur, { freq: 280, q: 0.5, gain: 0.028 })
+      const dur = 0.24
+      noiseBurst(t0, dur, { freq: 340, q: 0.45, gain: CUE_PEAK_GAIN.glide * 0.5 })
       const osc = ctx.createOscillator()
       osc.type = 'sine'
-      osc.frequency.setValueAtTime(140, t0)
-      osc.frequency.exponentialRampToValueAtTime(70, t0 + dur)
-      const g = env(t0, 0.04, dur, 0.022, bus)
+      osc.frequency.setValueAtTime(160, t0)
+      osc.frequency.exponentialRampToValueAtTime(78, t0 + dur)
+      const g = env(t0, 0.035, dur, CUE_PEAK_GAIN.glide, busNode)
       osc.connect(g)
       osc.start(t0)
       osc.stop(t0 + dur + 0.02)
       break
     }
     case 'boot':
-      toneClick(t0, 392, 0.05, 0.14)
-      toneClick(t0 + 0.1, 523.25, 0.045, 0.2)
+      toneClick(t0, 392, CUE_PEAK_GAIN.boot, 0.16)
+      toneClick(t0 + 0.11, 523.25, CUE_PEAK_GAIN.boot * 0.9, 0.22)
       break
     case 'muteTick':
-      toneClick(t0, 660, 0.03, 0.05)
-      noiseBurst(t0, 0.02, { freq: 2400, q: 2, gain: 0.02 })
+      toneClick(t0, 740, CUE_PEAK_GAIN.muteTick, 0.055)
+      noiseBurst(t0, 0.025, { freq: 2800, q: 1.6, gain: CUE_PEAK_GAIN.muteTick * 0.35 })
       break
     default:
       break
@@ -265,40 +306,77 @@ function synth(id) {
 
 /**
  * @param {SoundId} id
- * @param {{ force?: boolean, soft?: boolean }} [opts] soft = half gain glide (reduced motion)
+ * @param {{ force?: boolean, bypassUnlock?: boolean }} [opts] force = ignore mute; bypassUnlock for boot after unlock
  */
 export function playSound(id, opts = {}) {
   bindGestures()
-  if (!opts.force && !canPlaySound({ unlocked, muted, tabHidden, ducked })) return
-  const c = getContext()
-  if (!c || c.state === 'closed') return
-  if (c.state === 'suspended') {
-    c.resume().then(() => {
-      if (canPlaySound({ unlocked, muted, tabHidden, ducked }) || opts.force) synth(id)
-    }).catch(() => {})
-    return
-  }
-  if (id === 'glide' && opts.soft) {
-    const prev = bus.frequency.value
-    bus.frequency.setTargetAtTime(2600, c.currentTime, 0.08)
+  void (async () => {
+    if (!opts.bypassUnlock) {
+      const running = await ensureAudioRunning()
+      if (!running) return
+    } else {
+      const c = getContext()
+      if (!c) return
+      if (c.state === 'suspended') {
+        try { await c.resume() } catch { return }
+      }
+      unlocked = true
+    }
+    if (!opts.force && !canPlaySound({ unlocked, muted, tabHidden, ducked })) return
     synth(id)
-    bus.frequency.setTargetAtTime(prev, c.currentTime + 0.25, 0.1)
-    return
-  }
-  synth(id)
+  })()
 }
 
 export function playUiClick() { playSound('ui') }
 export function playBoardSelect() { playSound('board') }
 export function playCameraGlide({ reducedMotion = false } = {}) {
-  if (reducedMotion) {
-    playSound('glide', { soft: true })
-    return
-  }
+  if (reducedMotion) return
   playSound('glide')
 }
-export function playBootChime() { playSound('boot') }
+export function playBootChime() {
+  playSound('boot', { bypassUnlock: false })
+}
 export function playMuteTick() { playSound('muteTick', { force: true }) }
+
+/**
+ * Render a cue offline and return peak sample magnitude (browser / vitest only).
+ * @param {SoundId} id
+ * @param {number} [seconds]
+ */
+export async function measureCuePeak(id, seconds = 0.5) {
+  const OAC = typeof OfflineAudioContext !== 'undefined'
+    ? OfflineAudioContext
+    : typeof globalThis !== 'undefined' && globalThis.OfflineAudioContext
+  if (!OAC) return null
+  const sampleRate = 48000
+  const oac = new OAC(1, sampleRate * seconds, sampleRate)
+  const offMaster = oac.createGain()
+  offMaster.gain.value = MASTER_NORMAL
+  const offBus = oac.createBiquadFilter()
+  offBus.type = 'lowpass'
+  offBus.frequency.value = 6800
+  offBus.connect(offMaster)
+  offMaster.connect(oac.destination)
+  const prevCtx = ctx
+  const prevBus = bus
+  const prevMaster = master
+  ctx = oac
+  bus = offBus
+  master = offMaster
+  bus._warmthIn = offBus
+  synth(id)
+  ctx = prevCtx
+  bus = prevBus
+  master = prevMaster
+  const rendered = await oac.startRendering()
+  const data = rendered.getChannelData(0)
+  let peak = 0
+  for (let i = 0; i < data.length; i += 1) {
+    const a = Math.abs(data[i])
+    if (a > peak) peak = a
+  }
+  return peak
+}
 
 /** @internal test-only reset */
 export function _resetSoundStateForTests() {
@@ -312,4 +390,5 @@ export function _resetSoundStateForTests() {
   ducked = false
   bound = false
   prefsLoaded = false
+  resumeChain = Promise.resolve()
 }

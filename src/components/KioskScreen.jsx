@@ -5,6 +5,7 @@ import { font, route } from '../styles/theme'
 import MetroMachineFace from './MetroMachineFace'
 import { KIOSK_PANEL_W, KIOSK_PANEL_H, KIOSK_RADIUS_PX } from '../lib/kioskSize'
 import { useKioskLeave } from '../context/useKioskLeave'
+import { playMetroTap } from '../lib/sound'
 
 const Panel = styled.div`
   width: ${KIOSK_PANEL_W}px;
@@ -457,6 +458,7 @@ export default function KioskScreen({ live = false }) {
 
   const goTo = (to) => {
     if (!live) return
+    playMetroTap()
     // tryLeave plays the close. If it declines, navigate anyway so a
     // click cannot vanish into a lock that never clears.
     if (kioskLeave?.tryLeave?.(to)) return

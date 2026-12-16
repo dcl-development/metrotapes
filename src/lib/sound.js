@@ -1,15 +1,26 @@
 /**
- * Procedural Web Audio — no sample files. Unlocks on first user gesture.
+ * Procedural Web Audio + lazy station samples (public/audio). Unlocks on first gesture.
  */
 
+import { canPlayStationSfx, shouldRunStationAmbience } from './ambienceGate.js'
+
 export const SOUND_STORAGE_KEY = 'metrotapes.soundMuted'
+
+export const STATION_AUDIO = {
+  ambient: '/audio/station-ambient.mp3',
+  trainDepart: '/audio/train-depart.mp3',
+  trainArrive: '/audio/train-arrive.mp3',
+}
+
+const AMBIENCE_LEVEL = 0.38
+const TRAIN_BED_LEVEL = 0.72
 
 /** Audible on laptop speakers; still warm via bus EQ, not harsh. */
 const MASTER_NORMAL = 0.72
 const MASTER_DUCK = 0.28
 const MASTER_TAB_HIDDEN = 0
 
-/** @typedef {'ui' | 'board' | 'glide' | 'boot' | 'muteTick'} SoundId */
+/** @typedef {'ui' | 'board' | 'glide' | 'boot' | 'muteTick' | 'metroTap' | 'crtZap' | 'steam' | 'rat'} SoundId */
 
 /**
  * @param {string | null | undefined} raw
@@ -44,6 +55,10 @@ export const CUE_PEAK_GAIN = {
   glide: 0.1,
   boot: 0.18,
   muteTick: 0.12,
+  metroTap: 0.16,
+  crtZap: 0.14,
+  steam: 0.07,
+  rat: 0.09,
 }
 
 const listeners = new Set()
@@ -59,11 +74,148 @@ let bound = false
 let prefsLoaded = false
 let resumeChain = Promise.resolve()
 
+let sampleBuffers = /** @type {Record<string, AudioBuffer | null>} */ ({})
+let sampleLoad = null
+let ambientSrc = null
+let ambientGain = null
+let trainBedGain = null
+/** @type {AudioBufferSourceNode | null} */
+let trainOneShot = null
+let stationLive = true
+let stationAudioBound = false
+let lastSteamAt = 0
+let lastRatAt = 0
+
 function notify() {
   const snap = { muted, unlocked, tabHidden, ducked }
   listeners.forEach((fn) => {
     try { fn(snap) } catch { /* ignore */ }
   })
+  syncStationAudio(snap)
+}
+
+async function fetchSample(key, url) {
+  const c = getContext()
+  if (!c) return null
+  try {
+    const res = await fetch(url)
+    if (!res.ok) return null
+    const buf = await res.arrayBuffer()
+    return await c.decodeAudioData(buf.slice(0))
+  } catch {
+    return null
+  }
+}
+
+function ensureSampleBuffers() {
+  if (sampleLoad) return sampleLoad
+  sampleLoad = (async () => {
+    const entries = Object.entries(STATION_AUDIO)
+    const loaded = await Promise.all(entries.map(async ([key, url]) => {
+      const buf = await fetchSample(key, url)
+      return [key, buf]
+    }))
+    loaded.forEach(([key, buf]) => {
+      sampleBuffers[key] = buf
+    })
+  })()
+  return sampleLoad
+}
+
+function fadeGain(node, target, tau = 0.08) {
+  if (!node || !ctx) return
+  node.gain.setTargetAtTime(target, ctx.currentTime, tau)
+}
+
+function stopAmbientLoop() {
+  if (ambientSrc) {
+    try { ambientSrc.stop() } catch { /* already stopped */ }
+    ambientSrc.disconnect()
+    ambientSrc = null
+  }
+}
+
+function startAmbientLoop() {
+  const c = getContext()
+  const buf = sampleBuffers.ambient
+  if (!c || !buf || !ambientGain) return
+  stopAmbientLoop()
+  ambientSrc = c.createBufferSource()
+  ambientSrc.buffer = buf
+  ambientSrc.loop = true
+  ambientSrc.connect(ambientGain)
+  ambientSrc.start()
+  fadeGain(ambientGain, AMBIENCE_LEVEL)
+}
+
+function stopTrainOneShot() {
+  if (!trainOneShot) return
+  try { trainOneShot.stop() } catch { /* ignore */ }
+  trainOneShot.disconnect()
+  trainOneShot = null
+}
+
+/**
+ * @param {'depart' | 'arrive'} kind
+ */
+function playTrainOneShot(kind) {
+  const c = getContext()
+  const key = kind === 'depart' ? 'trainDepart' : 'trainArrive'
+  const buf = sampleBuffers[key]
+  if (!c || !buf || !trainBedGain) return
+  if (!canPlayStationSfx({ unlocked, muted, tabHidden, ducked })) return
+  stopTrainOneShot()
+  trainOneShot = c.createBufferSource()
+  trainOneShot.buffer = buf
+  const g = c.createGain()
+  g.gain.value = kind === 'arrive' ? 0.55 : 0.85
+  trainOneShot.connect(g)
+  g.connect(trainBedGain)
+  trainOneShot.start()
+  fadeGain(trainBedGain, TRAIN_BED_LEVEL, 0.05)
+  trainOneShot.onended = () => {
+    trainOneShot = null
+  }
+}
+
+function syncStationAudio(snap) {
+  if (!stationAudioBound) return
+  const live = shouldRunStationAmbience({
+    unlocked: snap.unlocked,
+    muted: snap.muted,
+    tabHidden: snap.tabHidden,
+    stationLive,
+  })
+  if (!live) {
+    stopAmbientLoop()
+    fadeGain(ambientGain, 0, 0.06)
+    fadeGain(trainBedGain, 0, 0.06)
+    stopTrainOneShot()
+    return
+  }
+  void ensureAudioRunning().then((running) => {
+    if (!running) return
+    return ensureSampleBuffers()
+  }).then(() => {
+    if (!shouldRunStationAmbience({
+      unlocked,
+      muted,
+      tabHidden,
+      stationLive,
+    })) return
+    if (!ambientSrc && sampleBuffers.ambient) startAmbientLoop()
+    else fadeGain(ambientGain, AMBIENCE_LEVEL)
+  })
+}
+
+/** Pause ambience when the 3D station is not shown (e.g. flat home). */
+export function setStationAudioLive(live) {
+  stationLive = Boolean(live)
+  notify()
+}
+
+function bindStationAudio() {
+  stationAudioBound = true
 }
 
 function loadPrefs() {
@@ -104,6 +256,12 @@ function getContext() {
     master.connect(ctx.destination)
     // Store entry for synth — oscillators connect to warmth
     bus._warmthIn = warmth
+    ambientGain = ctx.createGain()
+    ambientGain.gain.value = 0
+    trainBedGain = ctx.createGain()
+    trainBedGain.gain.value = 0
+    ambientGain.connect(warmth)
+    trainBedGain.connect(warmth)
     applyMasterGain()
     master.gain.setValueAtTime(masterGainLevel({ ducked, tabHidden }), ctx.currentTime)
   }
@@ -188,6 +346,8 @@ function bindGestures() {
 /** Idempotent — call once from the app shell. */
 export function initSound() {
   bindGestures()
+  bindStationAudio()
+  syncStationAudio({ muted, unlocked, tabHidden, ducked })
 }
 
 export function getSoundMuted() {
@@ -299,6 +459,25 @@ function synth(id) {
       toneClick(t0, 740, CUE_PEAK_GAIN.muteTick, 0.055)
       noiseBurst(t0, 0.025, { freq: 2800, q: 1.6, gain: CUE_PEAK_GAIN.muteTick * 0.35 })
       break
+    case 'metroTap':
+      toneClick(t0, 1240, CUE_PEAK_GAIN.metroTap * 0.9, 0.028)
+      toneClick(t0 + 0.018, 880, CUE_PEAK_GAIN.metroTap, 0.04)
+      noiseBurst(t0, 0.02, { freq: 4200, q: 1.1, gain: CUE_PEAK_GAIN.metroTap * 0.25 })
+      break
+    case 'crtZap':
+      noiseBurst(t0, 0.14, { freq: 520, q: 0.55, gain: CUE_PEAK_GAIN.crtZap * 0.75 })
+      noiseBurst(t0 + 0.03, 0.09, { freq: 2200, q: 0.9, gain: CUE_PEAK_GAIN.crtZap * 0.45 })
+      toneClick(t0 + 0.05, 95, CUE_PEAK_GAIN.crtZap * 0.5, 0.08)
+      break
+    case 'steam':
+      noiseBurst(t0, 0.18, { freq: 680, q: 0.35, gain: CUE_PEAK_GAIN.steam * 0.9 })
+      noiseBurst(t0 + 0.04, 0.22, { freq: 1100, q: 0.5, gain: CUE_PEAK_GAIN.steam * 0.55 })
+      break
+    case 'rat':
+      noiseBurst(t0, 0.05, { freq: 2400, q: 1.4, gain: CUE_PEAK_GAIN.rat * 0.4 })
+      toneClick(t0, 920, CUE_PEAK_GAIN.rat * 0.35, 0.035)
+      toneClick(t0 + 0.022, 610, CUE_PEAK_GAIN.rat * 0.3, 0.04)
+      break
     default:
       break
   }
@@ -337,6 +516,37 @@ export function playBootChime() {
   playSound('boot', { bypassUnlock: false })
 }
 export function playMuteTick() { playSound('muteTick', { force: true }) }
+export function playMetroTap() { playSound('metroTap') }
+export function playCrtZap() { playSound('crtZap') }
+
+/** Rate-limited steam puff hiss for particles. */
+export function playSteamPuff() {
+  const t = typeof performance !== 'undefined' ? performance.now() : Date.now()
+  if (t - lastSteamAt < 280) return
+  lastSteamAt = t
+  playSound('steam')
+}
+
+/** Rate-limited scurry when the rat darts. */
+export function playRatScurry() {
+  const t = typeof performance !== 'undefined' ? performance.now() : Date.now()
+  if (t - lastRatAt < 2800) return
+  lastRatAt = t
+  playSound('rat')
+}
+
+/** @param {'depart' | 'arrive'} kind */
+export function playTrainPhaseCue(kind) {
+  if (!unlocked || muted || tabHidden) return
+  void ensureSampleBuffers().then(() => playTrainOneShot(kind))
+}
+
+/** @param {number} gain01 */
+export function setTrainMotionBed(gain01) {
+  if (!trainBedGain || !ctx) return
+  const level = TRAIN_BED_LEVEL * Math.min(1, Math.max(0, gain01))
+  fadeGain(trainBedGain, level, 0.1)
+}
 
 /**
  * Render a cue offline and return peak sample magnitude (browser / vitest only).
@@ -381,14 +591,24 @@ export async function measureCuePeak(id, seconds = 0.5) {
 /** @internal test-only reset */
 export function _resetSoundStateForTests() {
   listeners.clear()
+  stopAmbientLoop()
+  stopTrainOneShot()
   ctx = null
   bus = null
   master = null
+  ambientGain = null
+  trainBedGain = null
+  sampleBuffers = {}
+  sampleLoad = null
   unlocked = false
   muted = false
   tabHidden = false
   ducked = false
   bound = false
   prefsLoaded = false
+  stationAudioBound = false
+  stationLive = true
+  lastSteamAt = 0
+  lastRatAt = 0
   resumeChain = Promise.resolve()
 }

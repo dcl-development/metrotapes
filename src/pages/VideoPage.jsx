@@ -9,7 +9,7 @@ import {
   videoEmbedMounted,
   youtubeEmbedSrc,
 } from '../lib/videoPlayer'
-import { setSoundDucked } from '../lib/sound'
+import { playTapeSelect, setSoundDucked } from '../lib/sound'
 import { font, route } from '../styles/theme'
 
 const GREEN = route.video
@@ -595,7 +595,8 @@ export default function VideoPage() {
     postYouTubeCommand(frameRef.current, 'pauseVideo')
   }
 
-  const openClip = (videoId, autoplay = true) => {
+  const openClip = (videoId, autoplay = true, { fromQueue = false } = {}) => {
+    if (fromQueue) playTapeSelect()
     setFeaturedId(videoId)
     if (!autoplay) {
       setPlaying(false)
@@ -728,7 +729,7 @@ export default function VideoPage() {
                         key={video.id || video.videoId}
                         type="button"
                         $on={on}
-                        onClick={() => openClip(video.videoId)}
+                        onClick={() => openClip(video.videoId, true, { fromQueue: true })}
                         aria-label={`Play ${video.title}`}
                         aria-current={on ? 'true' : undefined}
                       >

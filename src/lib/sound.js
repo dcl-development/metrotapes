@@ -20,7 +20,7 @@ const MASTER_NORMAL = 0.72
 const MASTER_DUCK = 0.28
 const MASTER_TAB_HIDDEN = 0
 
-/** @typedef {'ui' | 'board' | 'glide' | 'boot' | 'muteTick' | 'metroTap' | 'crtZap' | 'steam' | 'rat'} SoundId */
+/** @typedef {'ui' | 'board' | 'glide' | 'boot' | 'muteTick' | 'metroTap' | 'crtZap' | 'steam' | 'rat' | 'filmTick' | 'shutterOpen' | 'shutterDismiss' | 'lineBounce' | 'tapeSelect'} SoundId */
 
 /**
  * @param {string | null | undefined} raw
@@ -59,6 +59,23 @@ export const CUE_PEAK_GAIN = {
   crtZap: 0.14,
   steam: 0.07,
   rat: 0.09,
+  filmTick: 0.1,
+  shutterOpen: 0.14,
+  shutterDismiss: 0.085,
+  lineBounce: 0.12,
+  tapeSelect: 0.16,
+}
+
+export const FILM_TICK_MIN_MS = 58
+export const LINE_BOUNCE_MIN_MS = 105
+
+/**
+ * @param {number} nowMs
+ * @param {number} lastAtMs
+ * @param {number} [minMs]
+ */
+export function shouldAllowRateLimitedCue(nowMs, lastAtMs, minMs) {
+  return nowMs - lastAtMs >= minMs
 }
 
 const listeners = new Set()
@@ -85,6 +102,8 @@ let stationLive = true
 let stationAudioBound = false
 let lastSteamAt = 0
 let lastRatAt = 0
+let lastFilmTickAt = 0
+let lastLineBounceAt = 0
 let notifying = false
 let notifyAgain = false
 
@@ -449,7 +468,13 @@ function toneClick(t0, freq, gain = 0.06, dur = 0.06) {
   osc.stop(t0 + dur + 0.02)
 }
 
-function synth(id) {
+/**
+ * @param {SoundId} id
+ * @param {{ gainScale?: number }} [mix]
+ */
+function synth(id, mix = {}) {
+  const scale = Math.min(1.25, Math.max(0.08, mix.gainScale ?? 1))
+  const g = (key) => (CUE_PEAK_GAIN[key] ?? 0.1) * scale
   const t0 = now() + 0.005
   const busNode = synthBus()
   switch (id) {
@@ -498,9 +523,33 @@ function synth(id) {
       noiseBurst(t0 + 0.04, 0.22, { freq: 1100, q: 0.5, gain: CUE_PEAK_GAIN.steam * 0.55 })
       break
     case 'rat':
-      noiseBurst(t0, 0.05, { freq: 2400, q: 1.4, gain: CUE_PEAK_GAIN.rat * 0.4 })
-      toneClick(t0, 920, CUE_PEAK_GAIN.rat * 0.35, 0.035)
-      toneClick(t0 + 0.022, 610, CUE_PEAK_GAIN.rat * 0.3, 0.04)
+      noiseBurst(t0, 0.05, { freq: 2400, q: 1.4, gain: g('rat') * 0.4 })
+      toneClick(t0, 920, g('rat') * 0.35, 0.035)
+      toneClick(t0 + 0.022, 610, g('rat') * 0.3, 0.04)
+      break
+    case 'filmTick':
+      noiseBurst(t0, 0.022, { freq: 2100, q: 1.35, gain: g('filmTick') * 0.42 })
+      toneClick(t0, 640, g('filmTick') * 0.75, 0.028)
+      toneClick(t0 + 0.011, 420, g('filmTick') * 0.45, 0.02)
+      break
+    case 'shutterOpen':
+      noiseBurst(t0, 0.035, { freq: 1800, q: 1, gain: g('shutterOpen') * 0.5 })
+      toneClick(t0, 310, g('shutterOpen'), 0.05)
+      noiseBurst(t0 + 0.018, 0.03, { freq: 480, q: 0.65, gain: g('shutterOpen') * 0.35 })
+      break
+    case 'shutterDismiss':
+      toneClick(t0, 260, g('shutterDismiss'), 0.07)
+      noiseBurst(t0 + 0.02, 0.04, { freq: 520, q: 0.5, gain: g('shutterDismiss') * 0.4 })
+      break
+    case 'lineBounce':
+      toneClick(t0, 520 + 80 * scale, g('lineBounce'), 0.038)
+      toneClick(t0 + 0.016, 380, g('lineBounce') * 0.85, 0.034)
+      noiseBurst(t0, 0.018, { freq: 1600, q: 1.15, gain: g('lineBounce') * 0.28 })
+      break
+    case 'tapeSelect':
+      noiseBurst(t0, 0.045, { freq: 620, q: 0.75, gain: g('tapeSelect') * 0.55 })
+      toneClick(t0, 145, g('tapeSelect') * 0.9, 0.055)
+      toneClick(t0 + 0.02, 96, g('tapeSelect') * 0.55, 0.048)
       break
     default:
       break
@@ -526,7 +575,7 @@ export function playSound(id, opts = {}) {
       unlocked = true
     }
     if (!opts.force && !canPlaySound({ unlocked, muted, tabHidden, ducked })) return
-    synth(id)
+    synth(id, { gainScale: opts.gainScale })
   })()
 }
 
@@ -558,6 +607,31 @@ export function playRatScurry() {
   lastRatAt = t
   playSound('rat')
 }
+
+/** Filmstrip / gallery index step — throttled for fast scroll. */
+export function playFilmTick() {
+  const t = typeof performance !== 'undefined' ? performance.now() : Date.now()
+  if (!shouldAllowRateLimitedCue(t, lastFilmTickAt, FILM_TICK_MIN_MS)) return
+  lastFilmTickAt = t
+  playSound('filmTick')
+}
+
+export function playShutterOpen() { playSound('shutterOpen') }
+export function playShutterDismiss() { playSound('shutterDismiss') }
+
+/**
+ * @param {{ impact?: number }} [opts]
+ */
+export function playLineBounce(opts = {}) {
+  const t = typeof performance !== 'undefined' ? performance.now() : Date.now()
+  if (!shouldAllowRateLimitedCue(t, lastLineBounceAt, LINE_BOUNCE_MIN_MS)) return
+  lastLineBounceAt = t
+  const impact = typeof opts.impact === 'number' ? opts.impact : 1
+  const gainScale = 0.28 + Math.min(1, Math.max(0, impact / 2.6)) * 0.72
+  playSound('lineBounce', { gainScale })
+}
+
+export function playTapeSelect() { playSound('tapeSelect') }
 
 /** @param {'depart' | 'arrive'} kind */
 export function playTrainPhaseCue(kind) {
@@ -634,6 +708,8 @@ export function _resetSoundStateForTests() {
   stationLive = true
   lastSteamAt = 0
   lastRatAt = 0
+  lastFilmTickAt = 0
+  lastLineBounceAt = 0
   notifying = false
   notifyAgain = false
   resumeChain = Promise.resolve()

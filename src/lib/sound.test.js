@@ -15,6 +15,11 @@ import {
   setStationAudioLive,
   ensureAudioRunning,
   subscribeSound,
+  FILM_TICK_MIN_MS,
+  LINE_BOUNCE_MIN_MS,
+  shouldAllowRateLimitedCue,
+  playFilmTick,
+  playLineBounce,
 } from './sound.js'
 
 describe('parseMutedStorage', () => {
@@ -63,6 +68,29 @@ describe('measureCuePeak', () => {
     assert.ok(peak > 0.02, `ui peak ${peak}`)
     const board = await measureCuePeak('board')
     assert.ok(board > 0.03, `board peak ${board}`)
+    const film = await measureCuePeak('filmTick')
+    assert.ok(film > 0.015, `filmTick peak ${film}`)
+    const tape = await measureCuePeak('tapeSelect')
+    assert.ok(tape > 0.02, `tapeSelect peak ${tape}`)
+  })
+})
+
+describe('page cue rate limits', () => {
+  it('gates film ticks and line bounces by interval', () => {
+    assert.equal(shouldAllowRateLimitedCue(100, 0, FILM_TICK_MIN_MS), true)
+    assert.equal(shouldAllowRateLimitedCue(100, 80, FILM_TICK_MIN_MS), false)
+    assert.equal(shouldAllowRateLimitedCue(300, 80, FILM_TICK_MIN_MS), true)
+    assert.equal(shouldAllowRateLimitedCue(200, 150, LINE_BOUNCE_MIN_MS), false)
+  })
+
+  it('drops overlapping film ticks while muted', () => {
+    _resetSoundStateForTests()
+    setSoundMuted(true)
+    assert.doesNotThrow(() => {
+      playFilmTick()
+      playFilmTick()
+      playLineBounce({ impact: 1 })
+    })
   })
 })
 

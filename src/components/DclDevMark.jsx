@@ -26,6 +26,11 @@ const Mark = styled.a`
     display: block;
     width: 70px;
     height: auto;
+    /* Recolor the PNG to ~#8a8a8a so type reads on light tile and dark track */
+    filter: brightness(0) saturate(100%) invert(54%) sepia(0%) saturate(0%) hue-rotate(0deg)
+      brightness(96%) contrast(92%)
+      drop-shadow(0 0 0.6px rgba(0, 0, 0, 0.4))
+      drop-shadow(0 0 0.6px rgba(255, 255, 255, 0.28));
   }
 `
 

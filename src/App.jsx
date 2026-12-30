@@ -3,6 +3,7 @@ import PhotoPage from './pages/PhotoPage'
 import VideoPage from './pages/VideoPage'
 import AboutPage from './pages/AboutPage'
 import Header from './components/Header'
+import DclDevMark from './components/DclDevMark'
 import BootScreen from './components/BootScreen'
 import { preloadStationAssets } from './lib/preloadStation'
 import { BOOT_CEREMONY_MS, BOOT_LIMIT_MS } from './lib/bootGate'
@@ -337,6 +338,7 @@ function AppContent() {
 
   return (
     <KioskLeaveProvider value={kioskLeave}>
+    <DclDevMark />
     <Layout $pad $header={headerH}>
       <SkipLink href="#content">Skip to content</SkipLink>
       <HeaderArea ref={headerRef}>
